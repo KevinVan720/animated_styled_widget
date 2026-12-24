@@ -1,0 +1,326 @@
+# What `dart fix --apply` can do for an app that still uses version 0.5.
+#
+# Sizes such as `12.toPXLength` are not here: a fix can't remove a getter.
+version: 1
+transforms:
+  - title: "Rename 'alignment' to 'selfAlignment' and 'shapeBorder' to 'shape'"
+    date: 2026-12-23
+    element:
+      uris: ['animated_styled_widget.dart']
+      constructor: ''
+      inClass: 'Style'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'alignment'
+        newName: 'selfAlignment'
+      - kind: 'renameParameter'
+        oldName: 'shapeBorder'
+        newName: 'shape'
+  - title: "Rename 'alignment' to 'selfAlignment' and 'shapeBorder' to 'shape'"
+    date: 2026-12-23
+    element:
+      uris: ['animated_styled_widget.dart']
+      method: 'copyWith'
+      inClass: 'Style'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'alignment'
+        newName: 'selfAlignment'
+      - kind: 'renameParameter'
+        oldName: 'shapeBorder'
+        newName: 'shape'
+  - title: "Rename 'alignment' to 'selfAlignment'"
+    date: 2026-12-23
+    element:
+      uris: ['animated_styled_widget.dart']
+      getter: 'alignment'
+      inClass: 'Style'
+    changes:
+      - kind: 'rename'
+        newName: 'selfAlignment'
+  - title: "Rename 'shapeBorder' to 'shape'"
+    date: 2026-12-23
+    element:
+      uris: ['animated_styled_widget.dart']
+      getter: 'shapeBorder'
+      inClass: 'Style'
+    changes:
+      - kind: 'rename'
+        newName: 'shape'
+  - title: "Move the 'backgroundDecoration' into the style"
+    date: 2026-12-23
+    element:
+      uris: ['animated_styled_widget.dart']
+      constructor: ''
+      inClass: 'Style'
+    variables:
+      color:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[color]'
+      gradient:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[gradient]'
+      image:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[image]'
+      border:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[border]'
+      borderRadius:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[borderRadius]'
+      boxShadow:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[boxShadow]'
+      backgroundBlendMode:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[backgroundBlendMode]'
+      shape:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[shape]'
+    oneOf:
+      - if: "color != '' && border == '' && borderRadius == '' && boxShadow == '' && backgroundBlendMode == '' && shape == ''"
+        changes:
+          - kind: 'removeParameter'
+            name: 'backgroundDecoration'
+          - kind: 'addParameter'
+            index: 0
+            name: 'color'
+            style: optional_named
+            argumentValue:
+              expression: '{% color %}'
+              requiredIf: "color != ''"
+          - kind: 'addParameter'
+            index: 1
+            name: 'gradient'
+            style: optional_named
+            argumentValue:
+              expression: '{% gradient %}'
+              requiredIf: "gradient != ''"
+          - kind: 'addParameter'
+            index: 2
+            name: 'image'
+            style: optional_named
+            argumentValue:
+              expression: '{% image %}'
+              requiredIf: "image != ''"
+      - if: "gradient != '' && border == '' && borderRadius == '' && boxShadow == '' && backgroundBlendMode == '' && shape == ''"
+        changes:
+          - kind: 'removeParameter'
+            name: 'backgroundDecoration'
+          - kind: 'addParameter'
+            index: 0
+            name: 'color'
+            style: optional_named
+            argumentValue:
+              expression: '{% color %}'
+              requiredIf: "color != ''"
+          - kind: 'addParameter'
+            index: 1
+            name: 'gradient'
+            style: optional_named
+            argumentValue:
+              expression: '{% gradient %}'
+              requiredIf: "gradient != ''"
+          - kind: 'addParameter'
+            index: 2
+            name: 'image'
+            style: optional_named
+            argumentValue:
+              expression: '{% image %}'
+              requiredIf: "image != ''"
+      - if: "image != '' && border == '' && borderRadius == '' && boxShadow == '' && backgroundBlendMode == '' && shape == ''"
+        changes:
+          - kind: 'removeParameter'
+            name: 'backgroundDecoration'
+          - kind: 'addParameter'
+            index: 0
+            name: 'color'
+            style: optional_named
+            argumentValue:
+              expression: '{% color %}'
+              requiredIf: "color != ''"
+          - kind: 'addParameter'
+            index: 1
+            name: 'gradient'
+            style: optional_named
+            argumentValue:
+              expression: '{% gradient %}'
+              requiredIf: "gradient != ''"
+          - kind: 'addParameter'
+            index: 2
+            name: 'image'
+            style: optional_named
+            argumentValue:
+              expression: '{% image %}'
+              requiredIf: "image != ''"
+  - title: "Move the 'backgroundDecoration' into the style"
+    date: 2026-12-23
+    element:
+      uris: ['animated_styled_widget.dart']
+      method: 'copyWith'
+      inClass: 'Style'
+    variables:
+      color:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[color]'
+      gradient:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[gradient]'
+      image:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[image]'
+      border:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[border]'
+      borderRadius:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[borderRadius]'
+      boxShadow:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[boxShadow]'
+      backgroundBlendMode:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[backgroundBlendMode]'
+      shape:
+        kind: 'fragment'
+        value: 'arguments[backgroundDecoration].arguments[shape]'
+    oneOf:
+      - if: "color != '' && border == '' && borderRadius == '' && boxShadow == '' && backgroundBlendMode == '' && shape == ''"
+        changes:
+          - kind: 'removeParameter'
+            name: 'backgroundDecoration'
+          - kind: 'addParameter'
+            index: 0
+            name: 'color'
+            style: optional_named
+            argumentValue:
+              expression: '{% color %}'
+              requiredIf: "color != ''"
+          - kind: 'addParameter'
+            index: 1
+            name: 'gradient'
+            style: optional_named
+            argumentValue:
+              expression: '{% gradient %}'
+              requiredIf: "gradient != ''"
+          - kind: 'addParameter'
+            index: 2
+            name: 'image'
+            style: optional_named
+            argumentValue:
+              expression: '{% image %}'
+              requiredIf: "image != ''"
+      - if: "gradient != '' && border == '' && borderRadius == '' && boxShadow == '' && backgroundBlendMode == '' && shape == ''"
+        changes:
+          - kind: 'removeParameter'
+            name: 'backgroundDecoration'
+          - kind: 'addParameter'
+            index: 0
+            name: 'color'
+            style: optional_named
+            argumentValue:
+              expression: '{% color %}'
+              requiredIf: "color != ''"
+          - kind: 'addParameter'
+            index: 1
+            name: 'gradient'
+            style: optional_named
+            argumentValue:
+              expression: '{% gradient %}'
+              requiredIf: "gradient != ''"
+          - kind: 'addParameter'
+            index: 2
+            name: 'image'
+            style: optional_named
+            argumentValue:
+              expression: '{% image %}'
+              requiredIf: "image != ''"
+      - if: "image != '' && border == '' && borderRadius == '' && boxShadow == '' && backgroundBlendMode == '' && shape == ''"
+        changes:
+          - kind: 'removeParameter'
+            name: 'backgroundDecoration'
+          - kind: 'addParameter'
+            index: 0
+            name: 'color'
+            style: optional_named
+            argumentValue:
+              expression: '{% color %}'
+              requiredIf: "color != ''"
+          - kind: 'addParameter'
+            index: 1
+            name: 'gradient'
+            style: optional_named
+            argumentValue:
+              expression: '{% gradient %}'
+              requiredIf: "gradient != ''"
+          - kind: 'addParameter'
+            index: 2
+            name: 'image'
+            style: optional_named
+            argumentValue:
+              expression: '{% image %}'
+              requiredIf: "image != ''"
+  - title: "Use 'StyledContainer'"
+    date: 2026-12-23
+    element:
+      uris: ['animated_styled_widget.dart']
+      class: 'AnimatedStyledContainer'
+    changes:
+      - kind: 'rename'
+        newName: 'StyledContainer'
+  - title: "Use a 'motion' instead of a 'duration' and a 'curve'"
+    date: 2026-12-23
+    element:
+      uris: ['animated_styled_widget.dart']
+      constructor: ''
+      inClass: 'StyledContainer'
+    variables:
+      style:
+        kind: 'fragment'
+        value: 'arguments[style]'
+      duration:
+        kind: 'fragment'
+        value: 'arguments[duration]'
+      curve:
+        kind: 'fragment'
+        value: 'arguments[curve]'
+    oneOf:
+      - if: "duration != '' && curve != ''"
+        changes:
+          - kind: 'removeParameter'
+            name: 'style'
+          - kind: 'removeParameter'
+            name: 'duration'
+          - kind: 'removeParameter'
+            name: 'curve'
+          - kind: 'addParameter'
+            index: 0
+            name: 'style'
+            style: optional_named
+            argumentValue:
+              expression: 'Style(motion: StyleMotion.curve({% duration %}, {% curve %})).merge({% style %})'
+              requiredIf: "duration != ''"
+      - if: "duration != '' && curve == ''"
+        changes:
+          - kind: 'removeParameter'
+            name: 'style'
+          - kind: 'removeParameter'
+            name: 'duration'
+          - kind: 'removeParameter'
+            name: 'curve'
+          - kind: 'addParameter'
+            index: 0
+            name: 'style'
+            style: optional_named
+            argumentValue:
+              expression: 'Style(motion: StyleMotion.curve({% duration %}, Curves.linear)).merge({% style %})'
+              requiredIf: "duration != ''"
+  - title: "Use 'TextStyle'"
+    date: 2026-12-23
+    element:
+      uris: ['animated_styled_widget.dart']
+      class: 'DynamicTextStyle'
+    changes:
+      - kind: 'rename'
+        newName: 'TextStyle'

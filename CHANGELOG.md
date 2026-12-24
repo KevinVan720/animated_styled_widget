@@ -1,194 +1,62 @@
-## [0.0.1] - 02/08/2021
-
-Initial release.
-
-## [0.0.2] - 02/27/2021
-
-Gradient shadows, dimension, morphable shapes...
-
-## [0.0.3] - 02/27/2021
-
-Update README
-
-## [0.0.4] - 02/28/2021
-
-Supports inner shadow
-
-## [0.0.5] - 02/28/2021
-
-Update README
-
-## [0.0.6] - 03/04/2021
-
-Put mouse enter/exit callbacks at container widget level
-
-## [0.0.7] - 03/06/2021
-
-Font size is now based on DefaultTextStyle font size
-
-## [0.0.8] - 03/06/2021
-
-Use shape border instead of shape in style
-
-## [0.0.9] - 03/08/2021
-
-Add predefined material shadows
-
-## [0.1.0] - 03/09/2021
-
-Fix missing two commas
-
-## [0.1.1] - 03/09/2021
-
-Fix inherit text style
-
-## [0.1.2] - 03/09/2021
-
-Update dependence
-
-## [0.1.3] - 03/09/2021
-
-Fix double to int problem
-
-## [0.1.4] - 03/11/2021
-
-Merge explicit animated styled container code
-
-## [0.1.5] - 03/17/2021
-
-Update README
-
-## [0.1.6] - 03/18/2021
-
-Explicit animation parsing
-
-## [0.1.7] - 03/19/2021
-
-ImageFiltered and BackdropFilter support in Style
-
-## [0.1.8] - 03/19/2021
-
-Update README
-
-## [0.1.9] - 03/30/2021
-
-Styled Components!
-
-## [0.2.0] - 04/03/2021
-
-Update morphable shape dependence
-
-## [0.2.1] - 04/05/2021
-
-Rename to animated_styled_container
-
-## [0.2.2] - 04/06/2021
-
-Remove responsive features to a separate package
-
-## [0.2.3] - 04/06/2021
-
-Add StyledNavigationBar
-
-## [0.2.4] - 04/08/2021
-
-Refactor the constructors of styled components
-
-## [0.2.5] - 04/17/2021
-
-Code restructure
-
-## [0.2.6] - 04/19/2021
-
-Use a mixin instead of a single class
-
-## [0.2.7] - 04/21/2021
-
-Move the DimensionSizedBox to the dimension package
-
-## [0.2.8] - 04/22/2021
-
-Update dependence
-
-## [0.2.9] - 05/09/2021
-
-Update license
-
-## [0.3.0] - 10/18/2021
-
-Update dependence and remove some redundant code.
-animated_styled_container
-## [0.3.1] - 02/18/2022
-
-Update dependencies.
-
-## [0.3.2] - 02/22/2022
-
-Update dependencies.
-
-## [0.3.3] - 02/22/2022
-
-Update dependencies.
-
-## [0.3.4] - 02/22/2022
-
-Remove a redundant print statement;
-
-## [0.3.5] - 03/11/2022
-
-Let the styled slider able to contain the thumb within itself;
-
-## [0.3.6] - 03/11/2022
-
-Update dependencies.
-
-## [0.3.7] - 03/16/2022
-
-Update dependencies.
-
-## [0.3.8] - 03/16/2022
-
-Update dependencies.
-
-## [0.3.9] - 03/16/2022
-
-Update dependencies.
-
-## [0.4.0] - 03/16/2022
-
-Update dependencies.
-
-## [0.4.1] - 03/18/2022
-
-Decoration can be not just BoxDecoration.
-
-## [0.4.2] - 03/21/2022
-
-Update dependencies.
-
-## [0.4.3] - 03/22/2022
-
-Update dependencies.
-
-## [0.4.4] - 03/22/2022
-
-Update dependencies.
-
-## [0.4.5] - 03/22/2022
-
-Update dependencies.
-
-## [0.4.6] - 03/22/2022
-
-Update dependencies.
-
-## [0.4.7] - 05/12/2023
-
-Update dependencies.
-
-## [0.5.0] - 12/21/2024
-
-Update dependencies.
+## [1.0.0-beta.1] - 12/24/2026
+
+A new start: there is one widget, `StyledContainer`, and it moves smoothly from
+any style to any other one. The README tells you
+[how to move from version 0.5](https://github.com/KevinVan720/animated_styled_widget#moving-from-version-05),
+and `dart fix --apply` does a part of it for you.
+
+```dart
+// Version 0.5
+AnimatedStyledContainer(
+  duration: const Duration(milliseconds: 300),
+  style: Style(
+    width: 200.toPXLength,
+    alignment: Alignment.center,
+    backgroundDecoration: BoxDecoration(color: isOn ? Colors.teal : Colors.grey),
+    shapeBorder: RectangleShapeBorder(
+      borderRadius: DynamicBorderRadius.all(DynamicRadius.circular(8.toPXLength)),
+    ),
+  ),
+  child: const Text('Hello'),
+)
+
+// Version 1
+StyledContainer(
+  style: Style(
+    width: 200,
+    selfAlignment: Alignment.center,
+    color: isOn ? Colors.teal : Colors.grey,
+    shape: RectangleShapeBorder(borderRadius: BorderRadius.circular(8)),
+  ),
+  child: const Text('Hello'),
+)
+```
+
+**New**
+
+- A box can move between sizes that depend on its content. For example, an answer opens smoothly if its `height` goes from 0 to nothing.
+- If the style changes again while the box is still on its way, it goes on from what you see, and takes its speed along. A box that you drag and let go of has the speed of your finger.
+- Styles for `hovered`, `focused`, `pressed`, `dragged`, `selected`, `scrolledUnder`, `error`, `disabled` and `hidden`. The box notices the first three itself, and other widgets can tell it their states with `StyledContainer.controlled`.
+- Springs, which can also bounce. Every style can have its own `motion`.
+- `Keyframes` for everything that isn't a change from one state to another one. A trigger starts them: that somebody can see the box, a state, a tap, another value, or anything with listeners. Then they follow a timeline: the time, once or again and again, the way of the box through a list, a scroll position, an animation of your own, or anything with listeners. A box can play any number of them at the same time.
+- A `StylePainter` draws what a style can't describe, and moves together with everything else.
+- Every shape of Flutter, and every one of your own, morphs into every other one.
+- `minWidth`, `maxWidth`, `minHeight`, `maxHeight`, `gradient`, `image`, `overlayColor`, `side`, `outline`, `clipBehavior`, `backdropBlur`, `offsetFraction`, and paddings, margins and alignments that depend on the text direction.
+- A `Style` can be constant.
+- Boxes move less if somebody has asked their device for that.
+- `Keyframes` can be saved as JSON, like a `Style`. In debug mode, `toJson` says what it can't save.
+
+**Breaking**
+
+- Sizes are plain numbers. There is no `dimension` any more, so there are no percentages and no screen units. Calculate them where you know the size.
+- `AnimatedStyledContainer` is called `StyledContainer`. What was a `StyledContainer` is one with `StyleMotion.none`.
+- `Keyframes` in the `animations` of a `StyledContainer` replace the `ExplicitAnimatedStyledContainer` with its sequences, global animations and presets.
+- `alignment` is called `selfAlignment`, and `shapeBorder` is called `shape`. The `color`, `gradient` and `image` of a `backgroundDecoration` belong to the style itself.
+- `offset`, `turns` and `scale` replace `SmoothMatrix4`, and a `TextStyle` replaces the `DynamicTextStyle`.
+- `shaderGradient` and `imageFilter` are gone. Put a `ShaderMask` or an `ImageFiltered` around the box.
+- The buttons, switches, sliders and other components are gone. They will come back in a package of their own.
+- A border doesn't make the box larger any more.
+- Styles that were saved by version 0.5 still load, but not those with sizes in percent or in screen units. Only a width or a height of 100% does.
 
 ## [0.5.1] - 10/28/2026
 
@@ -217,3 +85,196 @@ Fixes:
 - ContinuousAnimationProgressNotifier notifies its listeners once per change.
 
 Add tests.
+
+## [0.5.0] - 12/21/2024
+
+Update dependencies.
+
+## [0.4.7] - 05/12/2023
+
+Update dependencies.
+
+## [0.4.6] - 03/22/2022
+
+Update dependencies.
+
+## [0.4.5] - 03/22/2022
+
+Update dependencies.
+
+## [0.4.4] - 03/22/2022
+
+Update dependencies.
+
+## [0.4.3] - 03/22/2022
+
+Update dependencies.
+
+## [0.4.2] - 03/21/2022
+
+Update dependencies.
+
+## [0.4.1] - 03/18/2022
+
+Decoration can be not just BoxDecoration.
+
+## [0.4.0] - 03/16/2022
+
+Update dependencies.
+
+## [0.3.9] - 03/16/2022
+
+Update dependencies.
+
+## [0.3.8] - 03/16/2022
+
+Update dependencies.
+
+## [0.3.7] - 03/16/2022
+
+Update dependencies.
+
+## [0.3.6] - 03/11/2022
+
+Update dependencies.
+
+## [0.3.5] - 03/11/2022
+
+Let the styled slider able to contain the thumb within itself;
+
+## [0.3.4] - 02/22/2022
+
+Remove a redundant print statement;
+
+## [0.3.3] - 02/22/2022
+
+Update dependencies.
+
+## [0.3.2] - 02/22/2022
+
+Update dependencies.
+
+## [0.3.1] - 02/18/2022
+
+Update dependencies.
+
+## [0.3.0] - 10/18/2021
+
+Update dependence and remove some redundant code.
+animated_styled_container
+
+## [0.2.9] - 05/09/2021
+
+Update license
+
+## [0.2.8] - 04/22/2021
+
+Update dependence
+
+## [0.2.7] - 04/21/2021
+
+Move the DimensionSizedBox to the dimension package
+
+## [0.2.6] - 04/19/2021
+
+Use a mixin instead of a single class
+
+## [0.2.5] - 04/17/2021
+
+Code restructure
+
+## [0.2.4] - 04/08/2021
+
+Refactor the constructors of styled components
+
+## [0.2.3] - 04/06/2021
+
+Add StyledNavigationBar
+
+## [0.2.2] - 04/06/2021
+
+Remove responsive features to a separate package
+
+## [0.2.1] - 04/05/2021
+
+Rename to animated_styled_container
+
+## [0.2.0] - 04/03/2021
+
+Update morphable shape dependence
+
+## [0.1.9] - 03/30/2021
+
+Styled Components!
+
+## [0.1.8] - 03/19/2021
+
+Update README
+
+## [0.1.7] - 03/19/2021
+
+ImageFiltered and BackdropFilter support in Style
+
+## [0.1.6] - 03/18/2021
+
+Explicit animation parsing
+
+## [0.1.5] - 03/17/2021
+
+Update README
+
+## [0.1.4] - 03/11/2021
+
+Merge explicit animated styled container code
+
+## [0.1.3] - 03/09/2021
+
+Fix double to int problem
+
+## [0.1.2] - 03/09/2021
+
+Update dependence
+
+## [0.1.1] - 03/09/2021
+
+Fix inherit text style
+
+## [0.1.0] - 03/09/2021
+
+Fix missing two commas
+
+## [0.0.9] - 03/08/2021
+
+Add predefined material shadows
+
+## [0.0.8] - 03/06/2021
+
+Use shape border instead of shape in style
+
+## [0.0.7] - 03/06/2021
+
+Font size is now based on DefaultTextStyle font size
+
+## [0.0.6] - 03/04/2021
+
+Put mouse enter/exit callbacks at container widget level
+
+## [0.0.5] - 02/28/2021
+
+Update README
+
+## [0.0.4] - 02/28/2021
+
+Supports inner shadow
+
+## [0.0.3] - 02/27/2021
+
+Update README
+
+## [0.0.2] - 02/27/2021
+
+Gradient shadows, dimension, morphable shapes...
+
+## [0.0.1] - 02/08/2021
+
+Initial release.

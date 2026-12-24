@@ -1,0 +1,53 @@
+// Code for version 0.5. `dart fix` has to turn it into version_0_5.dart.expect.
+import 'package:animated_styled_widget/animated_styled_widget.dart';
+import 'package:flutter/widgets.dart';
+
+const red = Color(0xFFFF0000);
+const lines = LinearGradient(colors: [red, Color(0xFF0000FF)]);
+const time = Duration(seconds: 1);
+const child = SizedBox();
+
+final style = Style(
+  width: 100,
+  selfAlignment: Alignment.center,
+  shape: const RectangleShapeBorder(),
+);
+
+final styles = [
+  Style(selfAlignment: Alignment.topLeft),
+  Style(shape: const CircleShapeBorder(), height: 20),
+  style.copyWith(selfAlignment: Alignment.topLeft, shape: null),
+];
+
+final values = [style.selfAlignment, style.shape];
+
+final fills = [
+  Style(color: red),
+  Style(gradient: lines, height: 20),
+  Style(
+    color: red, gradient: lines, selfAlignment: Alignment.topLeft,
+    shape: const CircleShapeBorder(),
+  ),
+  style.copyWith(color: red, width: 5),
+  // The style has no other place for these.
+  Style(backgroundDecoration: BoxDecoration(color: red, border: Border())),
+  Style(backgroundDecoration: null),
+];
+
+final boxes = [
+  StyledContainer(style: style, child: child),
+  StyledContainer(
+    style: Style(motion: StyleMotion.curve(time, Curves.easeOut)).merge(style), child: child,
+  ),
+  StyledContainer(
+    style: Style(motion: StyleMotion.curve(const Duration(milliseconds: 300), Curves.linear)).merge(Style(width: 100, selfAlignment: Alignment.center)), onEnd: () {},
+    child: child,
+  ),
+  // The motion is for both styles.
+  for (final isOn in [true, false])
+    StyledContainer(
+      style: Style(motion: StyleMotion.curve(time, Curves.linear)).merge(isOn ? style : styles.first), child: child,
+    ),
+];
+
+final text = Style(textStyle: TextStyle(color: red, height: 1.5));

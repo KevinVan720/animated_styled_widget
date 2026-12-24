@@ -20,6 +20,9 @@
 # is commented out by default.
 #.vscode/
 
+# Pictures of tests that failed
+test/failures/
+
 # Flutter/Dart/Pub related
 **/doc/api/
 .dart_tool/
@@ -29,6 +32,8 @@
 .pub-cache/
 .pub/
 build/
+# So that the tests always run with the newest versions.
+pubspec.lock
 
 # Android related
 **/android/**/gradle-wrapper.jar

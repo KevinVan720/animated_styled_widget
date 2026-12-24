@@ -1,7 +1,23 @@
 name: animated_styled_widget
-description: Lets you use a serializable style to make customizable and animated widgets.
-version: 0.5.1
-homepage: https://github.com/KevinVan720/animated_styled_widget
+description: A container that moves smoothly from any style to any other one, including its size, shape and shadows. With animations that follow the time, a scroll position and more.
+version: 1.0.0-beta.1
+repository: https://github.com/KevinVan720/animated_styled_widget
+issue_tracker: https://github.com/KevinVan720/animated_styled_widget/issues
+topics:
+  - animation
+  - container
+  - style
+  - ui
+  - widget
+screenshots:
+  - description: A box that goes through very different styles, buttons that react to a mouse, and answers that open.
+    path: screenshots/demo.webp
+  - description: Some of the properties that a style has.
+    path: screenshots/styles.webp
+  - description: Animations that follow the scrolling, a song, a tap, or only the time.
+    path: screenshots/animations.webp
+  - description: A check mark, a switch and a gauge that a style has drawn.
+    path: screenshots/drawings.webp
 
 environment:
   sdk: ">=3.6.0 <4.0.0"
@@ -11,21 +27,13 @@ dependencies:
   flutter:
     sdk: flutter
 
-  dimension: ^0.2.1
-
-  flutter_class_parser: ^0.2.6
-
-  morphable_shape: ^2.0.1
-
-  tuple: ^2.0.0
-
-  provider: ^6.0.5
-
-  simple_animations: ^5.0.0
+  # Its 0.0.x versions only contain fixes.
+  animated_box_decoration: ">=0.0.10 <0.1.0"
+  flutter_class_parser: ^0.2.7
+  morphable_shape: ^3.0.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0
-
-flutter:
+  flutter_lints: ">=5.0.0 <7.0.0"
+  leak_tracker_flutter_testing: ^3.0.8
