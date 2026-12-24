@@ -1,4 +1,7 @@
+include: package:flutter_lints/flutter.yaml
+
 analyzer:
   exclude:
     - build/**
-include: package:flutter_lints/flutter.yaml
+    # Code for version 0.5, to test lib/fix_data.yaml.
+    - test_fixes/**

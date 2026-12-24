@@ -1,42 +1,29 @@
+import 'package:animated_styled_widget/animated_styled_widget.dart';
 import 'package:flutter/material.dart';
 
-import 'explicit_animations/long_animated_button.dart';
-import 'explicit_animations/neon_button_explicit.dart';
-import 'explicit_animations/neumorphsim_button_explicit.dart';
-import 'explicit_animations/progress_indicator_explicit.dart';
-import 'explicit_animations/scroll_animation.dart';
-import 'explicit_animations/staggerd_animations.dart';
-import 'explicit_animations/two_animation_combine.dart';
-import 'implicit_animations/button_transform_1.dart';
-import 'implicit_animations/button_transform_2.dart';
-import 'implicit_animations/button_transform_3.dart';
-import 'implicit_animations/glassmorphism_button.dart';
-import 'implicit_animations/neon_button.dart';
-import 'implicit_animations/neumorphism_button.dart';
-import 'implicit_animations/neumorphism_two_button.dart';
-import 'styled_components/styled_buttons.dart';
-import 'styled_components/styled_checkboxes.dart';
-import 'styled_components/styled_navigation_bar.dart';
-import 'styled_components/styled_popup_menu.dart';
-import 'styled_components/styled_radios.dart';
-import 'styled_components/styled_slider.dart';
-import 'styled_components/styled_switches.dart';
-import 'styled_components/styled_toggle_buttons.dart';
+import 'animations_page.dart';
+import 'buttons_page.dart';
+import 'drag_page.dart';
+import 'drawings_page.dart';
+import 'layout_page.dart';
+import 'mix_page.dart';
+import 'random_page.dart';
 
-void main() => runApp(MyApp());
+void main() => runApp(const ExampleApp());
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class ExampleApp extends StatelessWidget {
+  const ExampleApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
+    const seed = Colors.indigo;
     return MaterialApp(
-        title: 'Responsive Styled Widget',
-        theme: ThemeData(
-          primarySwatch: Colors.blue,
-        ),
-        home: HomePage());
+      title: 'animated_styled_widget',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(colorSchemeSeed: seed),
+      darkTheme: ThemeData(colorSchemeSeed: seed, brightness: Brightness.dark),
+      home: const HomePage(),
+    );
   }
 }
 
@@ -48,255 +35,131 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text("Responsive Styled Widget"),
+  /// They have nothing in common, not even whether they have a size of their
+  /// own.
+  static const _styles = <Style>[
+    Style(
+      padding: EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+      color: Colors.indigo,
+      shape: StadiumBorder(),
+      textStyle: TextStyle(color: Colors.white, fontSize: 16),
+    ),
+    Style(
+      width: 260,
+      height: 140,
+      childAlignment: Alignment.bottomLeft,
+      padding: EdgeInsets.all(20),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFFF5F6D), Color(0xFFFFC371)],
       ),
-      body: Center(
-          child: SizedBox(
-              width: 300,
-              child: ListView(
-                children: [
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: Text(
-                        "Implicit Animations",
-                        style: TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.bold),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(24))),
+      shadows: [
+        BoxShadow(
+            color: Color(0x66FF5F6D), offset: Offset(0, 12), blurRadius: 24),
+      ],
+      textStyle: TextStyle(
+          color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
+    ),
+    Style(
+      padding: EdgeInsets.fromLTRB(24, 18, 24, 34),
+      color: Color(0xFFB9F6CA),
+      shape:
+          BubbleShapeBorder(cornerRadius: 20, arrowHeight: 16, arrowWidth: 28),
+      textStyle: TextStyle(color: Color(0xFF00695C), fontSize: 20),
+    ),
+    Style(
+      width: 200,
+      height: 200,
+      childAlignment: Alignment.center,
+      gradient: SweepGradient(colors: [
+        Color(0xFF7F00FF), Color(0xFF00C6FF), Color(0xFF7F00FF), //
+      ]),
+      shape: StarShapeBorder(corners: 6, cornerRadius: 24, insetRadius: 12),
+      turns: 1,
+      textStyle: TextStyle(color: Colors.white, fontSize: 18),
+    ),
+    Style(
+      width: 180,
+      height: 180,
+      childAlignment: Alignment.center,
+      color: Color(0xFF101426),
+      shape: CircleBorder(),
+      side: DynamicBorderSide(
+        width: 10,
+        strokeCap: StrokeCap.round,
+        beginFraction: 0.1,
+        endFraction: 0.85,
+        gradient:
+            SweepGradient(colors: [Colors.amber, Colors.pink, Colors.amber]),
+      ),
+      textStyle: TextStyle(color: Colors.amber, fontSize: 24, letterSpacing: 2),
+    ),
+  ];
+
+  static const _pages = [
+    ('Buttons', 'Styles for hover, press and focus', ButtonsPage()),
+    (
+      'Open and close',
+      'Boxes that are as large as their content',
+      LayoutPage()
+    ),
+    (
+      'Animations',
+      'Shake, spin, and follow the scrolling or a song',
+      AnimationsPage()
+    ),
+    ('Mix and match', 'Anything that starts, following anything', MixPage()),
+    ('Drag', 'A window that you can throw into any corner', DragPage()),
+    ('Drawings', 'A check mark, a switch and a gauge', DrawingsPage()),
+    ('Any style', 'Random styles, to see that they all fit', RandomPage()),
+  ];
+
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 240,
+                      child: Center(
+                        child: GestureDetector(
+                          onTap: () => setState(
+                              () => _index = (_index + 1) % _styles.length),
+                          child: StyledContainer(
+                            style: _styles[_index].copyWith(
+                              motion: const StyleMotion.spring(
+                                  duration: Duration(milliseconds: 600),
+                                  bounce: 0.25),
+                            ),
+                            child: const Text('Tap me'),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => NeonButtonPage()));
-                      },
-                      child: Text("Neon Button")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => NeumorphismPage()));
-                      },
-                      child: Text("Neumorphism Button")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => NeumorphismTwoPage()));
-                      },
-                      child: Text("Neumorphism Two Button")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) =>
-                                    GlassmorphismButtonPage()));
-                      },
-                      child: Text("Glassmorphism Button")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => ButtonTransform1Page()));
-                      },
-                      child: Text("Button Transform 1")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => ButtonTransform2Page()));
-                      },
-                      child: Text("Button Transform 2")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => ButtonTransform3Page()));
-                      },
-                      child: Text("Button Transform 3")),
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: Text(
-                        "Styled Components",
-                        style: TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.bold),
+                    const SizedBox(height: 24),
+                    for (final (title, subtitle, page) in _pages)
+                      ListTile(
+                        title: Text(title),
+                        subtitle: Text(subtitle),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(context,
+                            MaterialPageRoute<void>(builder: (_) => page)),
                       ),
-                    ),
-                  ),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => StyledButtonsPage()));
-                      },
-                      child: Text("Styled Buttons")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) =>
-                                    StyledToggleButtonsPage()));
-                      },
-                      child: Text("Styled Toggle Buttons")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => StyledRadiosPage()));
-                      },
-                      child: Text("Styled Radios")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => StyledCheckboxesPage()));
-                      },
-                      child: Text("Styled Checkboxes")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => StyledSwitchPage()));
-                      },
-                      child: Text("Styled Switches")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => StyledSliderPage()));
-                      },
-                      child: Text("Styled Sliders")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) =>
-                                    StyledPopupMenuButtonPage()));
-                      },
-                      child: Text("Styled Popup")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) =>
-                                    StyledNavigationBarPage()));
-                      },
-                      child: Text("Styled Navigation Bar")),
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: Text(
-                        "Explicit Animations",
-                        style: TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) =>
-                                    ProgressIndicatorExplicitPage()));
-                      },
-                      child: Text("Progress Container")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) =>
-                                    TwoAnimationCombinePage()));
-                      },
-                      child: Text("Two Animation Combine")),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) =>
-                                    NeonButtonExplicitPage()));
-                      },
-                      child: Center(
-                          child: Text(
-                        "Explicitly Animated Neon Button",
-                        textAlign: TextAlign.center,
-                      ))),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) =>
-                                    NeumorphismButtonExplicitPage()));
-                      },
-                      child: Center(
-                          child: Text(
-                        "Explicitly Animated Neumorphsim Button",
-                        textAlign: TextAlign.center,
-                      ))),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) =>
-                                    LongAnimatedButtonPage()));
-                      },
-                      child: Center(
-                          child: Text(
-                        "Long Animated Button",
-                        textAlign: TextAlign.center,
-                      ))),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => ScrollAnimationPage()));
-                      },
-                      child: Center(
-                          child: Text(
-                        "Scroll Animations",
-                        textAlign: TextAlign.center,
-                      ))),
-                  ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) =>
-                                    StaggeredAnimationsPage()));
-                      },
-                      child: Center(
-                          child: Text(
-                        "Staggered Animations",
-                        textAlign: TextAlign.center,
-                      ))),
-                ],
-              ))),
-    );
-  }
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }

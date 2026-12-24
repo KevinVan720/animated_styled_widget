@@ -1,211 +1,508 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:animated_styled_widget/animated_styled_widget.dart';
+import 'package:animated_styled_widget/src/style.dart';
+import 'package:animated_styled_widget/src/style_property.dart';
+import 'package:animated_styled_widget/src/style_speed.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'support/fixture_objects.dart';
+import 'support/all_properties.dart';
 
 void main() {
-  group('Style construction', () {
-    test('all properties default to null', () {
-      final Style style = Style();
-      expect(style.visible, isNull);
-      expect(style.opacity, isNull);
-      expect(style.alignment, isNull);
-      expect(style.width, isNull);
-      expect(style.height, isNull);
-      expect(style.margin, isNull);
-      expect(style.padding, isNull);
-      expect(style.foregroundDecoration, isNull);
-      expect(style.backgroundDecoration, isNull);
-      expect(style.shadows, isNull);
-      expect(style.insetShadows, isNull);
-      expect(style.shapeBorder, isNull);
-      expect(style.transform, isNull);
-      expect(style.transformAlignment, isNull);
-      expect(style.childAlignment, isNull);
-      expect(style.textStyle, isNull);
-      expect(style.textAlign, isNull);
-      expect(style.shaderGradient, isNull);
-      expect(style.imageFilter, isNull);
-      expect(style.backdropFilter, isNull);
-      expect(style.mouseCursor, isNull);
-    });
+  final public = StyleProperty.values.where((property) => !property.isInternal);
 
-    test('stores the given properties', () {
-      final Style style = fullStyle();
-      expect(style.visible, isTrue);
-      expect(style.opacity, 0.8);
-      expect(style.alignment, Alignment.topRight);
-      expect(style.width, 120.toPXLength);
-      expect(style.height, 50.toPercentLength);
-      expect(style.margin, const EdgeInsets.fromLTRB(1, 2, 3, 4));
-      expect(style.shadows, hasLength(2));
-      expect(style.insetShadows, hasLength(1));
-      expect(style.shapeBorder, isA<RoundedRectangleShapeBorder>());
-      expect(style.transform!.operations, hasLength(6));
-      expect(style.textAlign, TextAlign.center);
-      expect(style.mouseCursor, SystemMouseCursors.click);
-    });
-
-    test('properties are mutable', () {
-      final Style style = Style(width: 10.toPXLength);
-      style.width = null;
-      style.opacity = 0.5;
-      expect(style.width, isNull);
-      expect(style.opacity, 0.5);
-    });
+  test('The tests know every property', () {
+    expect(allProperties.keys, public.map((property) => property.name));
   });
 
-  group('Style.copyWith', () {
-    test('without arguments returns an equal but new style', () {
-      final Style style = fullStyle();
-      final Style copy = style.copyWith();
-      expect(identical(copy, style), isFalse);
-      expect(copy, style);
-    });
+  group('Every property and state', () {
+    for (final MapEntry(key: name, value: (a, b))
+        in {...allProperties, ...allStates}.entries) {
+      test(name, () {
+        // It is the only one that is there.
+        for (final property in public) {
+          expect(property.of(a), property.name == name ? isNotNull : isNull,
+              reason: property.name);
+        }
 
-    test('replaces only the given properties', () {
-      final Style style = fullStyle();
-      final Style copy = style.copyWith(
-        opacity: 0.1,
-        width: 5.toVWLength,
-        shadows: const [],
-        textAlign: TextAlign.end,
-        mouseCursor: SystemMouseCursors.grab,
-      );
-      expect(copy.opacity, 0.1);
-      expect(copy.width, 5.toVWLength);
-      expect(copy.shadows, isEmpty);
-      expect(copy.textAlign, TextAlign.end);
-      expect(copy.mouseCursor, SystemMouseCursors.grab);
+        // Two styles are only the same if they have the same value.
+        expect(a, isNot(b));
+        expect(a, isNot(const Style()));
+        expect(const Style(), isNot(a));
+        final copy = const Style().merge(a);
+        expect(copy, isNot(same(a)));
+        expect(copy, a);
+        expect(copy.hashCode, a.hashCode);
 
-      expect(copy.height, style.height);
-      expect(copy.margin, style.margin);
-      expect(copy.shapeBorder, style.shapeBorder);
-      expect(copy.transform, style.transform);
-      expect(copy.textStyle, style.textStyle);
-      expect(copy.imageFilter, style.imageFilter);
-      // the original is not modified
-      expect(style.opacity, 0.8);
-      expect(style.shadows, hasLength(2));
-    });
+        // The style on top wins, and what it leaves out stays.
+        expect(a.merge(const Style()), a);
+        expect(a.merge(null), same(a));
+        if (allProperties.containsKey(name)) expect(a.merge(b), b);
+        expect(everything().merge(b), isNot(everything()));
 
-    test('cannot reset a property to null', () {
-      final Style style = Style(width: 10.toPXLength);
-      expect(style.copyWith(width: null).width, 10.toPXLength);
-    });
-  });
-
-  group('Style.merge', () {
-    test('with null returns the same style', () {
-      final Style style = fullStyle();
-      expect(identical(style.merge(null), style), isTrue);
-    });
-
-    test('with an empty style returns an equal style', () {
-      final Style style = fullStyle();
-      expect(style.merge(Style()), style);
-    });
-
-    test('non-null properties of the other style win', () {
-      final Style base = Style(
-        width: 10.toPXLength,
-        height: 20.toPXLength,
-        opacity: 0.5,
-        visible: true,
-      );
-      final Style merged = base.merge(Style(
-        height: 30.toPercentLength,
-        visible: false,
-        childAlignment: Alignment.bottomCenter,
-      ));
-      expect(merged.width, 10.toPXLength);
-      expect(merged.height, 30.toPercentLength);
-      expect(merged.opacity, 0.5);
-      expect(merged.visible, isFalse);
-      expect(merged.childAlignment, Alignment.bottomCenter);
-      // neither style is modified
-      expect(base.height, 20.toPXLength);
-      expect(base.visible, isTrue);
-    });
-
-    test('merging every property', () {
-      expect(Style().merge(fullStyle()), fullStyle());
-      expect(responsiveStyle().merge(fullStyle()), fullStyle());
-    });
-  });
-
-  group('Style equality', () {
-    test('styles built from equal values are equal', () {
-      expect(Style(), Style());
-      expect(fullStyle(), fullStyle());
-      expect(fullStyle().hashCode, fullStyle().hashCode);
-      expect(responsiveStyle(), responsiveStyle());
-      expect(responsiveStyle().hashCode, responsiveStyle().hashCode);
-    });
-
-    test('a style is not equal to other objects', () {
-      expect(Style() == Object(), isFalse);
-      // ignore: unrelated_type_equality_checks
-      expect(Style() == 'Style', isFalse);
-    });
-
-    final Map<String, Style Function(Style)> changes = {
-      'visible': (s) => s.copyWith(visible: false),
-      'opacity': (s) => s.copyWith(opacity: 0.81),
-      'alignment': (s) => s.copyWith(alignment: Alignment.topLeft),
-      'width': (s) => s.copyWith(width: 121.toPXLength),
-      'height': (s) => s.copyWith(height: 50.toPXLength),
-      'margin': (s) => s.copyWith(margin: EdgeInsets.zero),
-      'padding': (s) => s.copyWith(padding: EdgeInsets.zero),
-      'foregroundDecoration': (s) =>
-          s.copyWith(foregroundDecoration: const BoxDecoration()),
-      'backgroundDecoration': (s) =>
-          s.copyWith(backgroundDecoration: const BoxDecoration(color: red)),
-      'shadows': (s) => s.copyWith(shadows: const [ShapeShadow()]),
-      'insetShadows': (s) => s.copyWith(insetShadows: const []),
-      'shapeBorder': (s) => s.copyWith(shapeBorder: const CircleShapeBorder()),
-      'transform': (s) => s.copyWith(transform: SmoothMatrix4()..rotateZ(1)),
-      'transformAlignment': (s) =>
-          s.copyWith(transformAlignment: Alignment.center),
-      'childAlignment': (s) => s.copyWith(childAlignment: Alignment.topLeft),
-      'textStyle': (s) =>
-          s.copyWith(textStyle: const DynamicTextStyle(color: blue)),
-      'textAlign': (s) => s.copyWith(textAlign: TextAlign.left),
-      'shaderGradient': (s) => s.copyWith(
-          shaderGradient: const LinearGradient(colors: [red, green])),
-      'imageFilter': (s) => s.copyWith(
-          imageFilter: ImageFilter.blur(sigmaX: 1, tileMode: TileMode.clamp)),
-      'backdropFilter': (s) => s.copyWith(
-          backdropFilter:
-              ImageFilter.blur(sigmaX: 1, tileMode: TileMode.clamp)),
-      'mouseCursor': (s) =>
-          s.copyWith(mouseCursor: SystemMouseCursors.forbidden),
-    };
-
-    changes.forEach((property, change) {
-      test('styles that differ in $property are not equal', () {
-        expect(change(fullStyle()), isNot(fullStyle()));
+        // It is in the messages of errors and in the inspector.
+        expect(a.toString(), contains('$name: '));
+        expect(const Style().toString(), isNot(contains(name)));
       });
+    }
+  });
+
+  test('copyWith takes all of them', () {
+    for (final second in [false, true]) {
+      final all = everything(second: second);
+      final copy = const Style().copyWith(
+        width: all.width,
+        height: all.height,
+        minWidth: all.minWidth,
+        maxWidth: all.maxWidth,
+        minHeight: all.minHeight,
+        maxHeight: all.maxHeight,
+        margin: all.margin,
+        padding: all.padding,
+        selfAlignment: all.selfAlignment,
+        childAlignment: all.childAlignment,
+        color: all.color,
+        gradient: all.gradient,
+        image: all.image,
+        overlayColor: all.overlayColor,
+        shape: all.shape,
+        side: all.side,
+        shadows: all.shadows,
+        insetShadows: all.insetShadows,
+        outline: all.outline,
+        clipBehavior: all.clipBehavior,
+        opacity: all.opacity,
+        backdropBlur: all.backdropBlur,
+        offset: all.offset,
+        offsetFraction: all.offsetFraction,
+        scale: all.scale,
+        turns: all.turns,
+        transformAlignment: all.transformAlignment,
+        textStyle: all.textStyle,
+        textAlign: all.textAlign,
+        mouseCursor: all.mouseCursor,
+        motion: all.motion,
+        painter: all.painter,
+        hovered: all.hovered,
+        focused: all.focused,
+        pressed: all.pressed,
+        dragged: all.dragged,
+        selected: all.selected,
+        scrolledUnder: all.scrolledUnder,
+        error: all.error,
+        disabled: all.disabled,
+        hidden: all.hidden,
+      );
+      expect(copy, all);
+      expect(all.copyWith(), all);
+    }
+  });
+
+  test('copyWith replaces all of a text style, or of a style for a state', () {
+    const style = Style(
+      textStyle: TextStyle(color: red, fontSize: 10),
+      hovered: Style(color: red, width: 10),
+      selected: Style(scale: 2),
+    );
+    expect(
+        style.copyWith(
+            textStyle: const TextStyle(fontSize: 20),
+            hovered: const Style(width: 20)),
+        const Style(
+            textStyle: TextStyle(fontSize: 20),
+            hovered: Style(width: 20),
+            selected: Style(scale: 2)));
+    // All of what a box is filled with is a single thing.
+    expect(const Style(gradient: lines).copyWith(color: blue),
+        const Style(color: blue));
+  });
+
+  group('Merging', () {
+    test('joins text styles', () {
+      const style = Style(textStyle: TextStyle(color: red, fontSize: 10));
+      expect(style.merge(const Style(textStyle: TextStyle(fontSize: 20))),
+          const Style(textStyle: TextStyle(color: red, fontSize: 20)));
     });
 
-    test('shadow lists are compared by value', () {
-      final Style a = Style(shadows: [const ShapeShadow(blurRadius: 1)]);
-      final Style b = Style(shadows: [const ShapeShadow(blurRadius: 1)]);
-      final Style c = Style(shadows: [const ShapeShadow(blurRadius: 2)]);
-      expect(a, b);
-      expect(a.hashCode, b.hashCode);
-      expect(a, isNot(c));
-      expect(Style(shadows: const []), isNot(Style()));
+    test('joins the styles for a state', () {
+      const style = Style(
+          hovered: Style(color: red, width: 10, pressed: Style(height: 1)));
+      expect(
+          style.merge(const Style(
+              hovered: Style(width: 20, pressed: Style(width: 2)),
+              selected: Style(scale: 2))),
+          const Style(
+              hovered: Style(
+                  color: red, width: 20, pressed: Style(width: 2, height: 1)),
+              selected: Style(scale: 2)));
     });
 
-    test('can be used as map keys', () {
-      final Map<Style, int> map = {fullStyle(): 1, responsiveStyle(): 2};
-      expect(map[fullStyle()], 1);
-      expect(map[responsiveStyle()], 2);
-      expect(map[Style()], isNull);
+    test('A color replaces a gradient, and not the other way around', () {
+      const style = Style(color: red, gradient: lines);
+      expect(style.merge(const Style(color: blue)), const Style(color: blue));
+      expect(style.merge(const Style(color: blue, gradient: rings)),
+          const Style(color: blue, gradient: rings));
+      expect(style.merge(const Style(gradient: rings)),
+          const Style(color: red, gradient: rings));
+      // An overlay is on top of it.
+      expect(style.merge(const Style(overlayColor: blue)).gradient, lines);
+    });
+
+    test('The border of a new shape replaces the side', () {
+      const style = Style(side: BorderSide(color: red));
+      const bordered = StadiumBorder(side: BorderSide(color: blue));
+      expect(style.merge(const Style(shape: bordered)),
+          const Style(shape: bordered));
+      // Some have lines that aren't the same everywhere.
+      const line = DynamicBorderSide(color: blue);
+      for (final shape in const <ShapeBorder>[
+        Border(left: line),
+        Border.fromBorderSide(line),
+        BorderDirectional(start: line),
+        LinearBorder(side: line, bottom: LinearBorderEdge()),
+        RoundedRectangleShapeBorder(
+            borderSides: RectangleBorderSides.only(top: line)),
+      ]) {
+        expect(style.merge(Style(shape: shape)).side, isNull);
+      }
+      // These shapes have none.
+      for (final shape in const <ShapeBorder>[
+        StadiumBorder(), Border(), BorderDirectional(), //
+        RoundedRectangleShapeBorder(),
+      ]) {
+        expect(style.merge(Style(shape: shape)).side, style.side);
+      }
+    });
+  });
+
+  group('States', () {
+    const states = [
+      WidgetState.hovered, WidgetState.focused, WidgetState.pressed, //
+      WidgetState.dragged, WidgetState.selected, WidgetState.scrolledUnder,
+      WidgetState.error, WidgetState.disabled,
+    ];
+    // Each of them has another width.
+    final style = allStates.values
+        .fold(const Style(width: 0), (all, pair) => all.merge(pair.$2));
+
+    test('There is a style for each state of Flutter', () {
+      expect(states, unorderedEquals(WidgetState.values));
+    });
+
+    test('Only the styles of the states that it is in count', () {
+      expect(style.resolve({}).width, 0);
+      for (final (index, state) in states.indexed) {
+        expect(style.resolve({state}).width, index + 1, reason: '$state');
+      }
+      expect(style.resolve({}, hidden: true).width, 9);
+    });
+
+    test('The later one wins', () {
+      for (final (index, state) in states.indexed) {
+        for (final other in states.take(index)) {
+          // In whichever order they come.
+          expect(style.resolve({state, other}).width, index + 1);
+          expect(style.resolve({other, state}).width, index + 1);
+        }
+      }
+      expect(style.resolve({...states}, hidden: true).width, 9);
+    });
+
+    test('They only change what they have', () {
+      const style = Style(
+        width: 100,
+        color: red,
+        textStyle: TextStyle(fontSize: 10),
+        hovered: Style(color: blue),
+        disabled: Style(textStyle: TextStyle(color: red)),
+      );
+      expect(
+          style.resolve({WidgetState.hovered, WidgetState.disabled}),
+          const Style(
+              width: 100,
+              color: blue,
+              textStyle: TextStyle(fontSize: 10, color: red)));
+    });
+
+    test('A state can have styles for other ones', () {
+      const style = Style(
+        color: red,
+        hovered: Style(width: 1),
+        selected: Style(
+          color: blue,
+          hovered: Style(width: 2, pressed: Style(height: 3)),
+        ),
+      );
+      expect(style.resolve({WidgetState.hovered}),
+          const Style(color: red, width: 1));
+      expect(style.resolve({WidgetState.selected}), const Style(color: blue));
+      expect(style.resolve({WidgetState.selected, WidgetState.hovered}),
+          const Style(color: blue, width: 2));
+      expect(
+          style.resolve({
+            WidgetState.selected, WidgetState.hovered, WidgetState.pressed, //
+          }),
+          const Style(color: blue, width: 2, height: 3));
+    });
+
+    test('The result has no states', () {
+      expect(everything().resolve({}).hovered, isNull);
+      for (final state in states) {
+        final resolved = everything().resolve({state}, hidden: true);
+        expect([
+          resolved.hovered, resolved.focused, resolved.pressed, //
+          resolved.selected, resolved.error, resolved.disabled,
+          resolved.hidden,
+        ], everyElement(isNull));
+      }
+      // Then there is nothing to do.
+      const plain = Style(width: 1);
+      expect(plain.resolve({WidgetState.hovered}), same(plain));
+    });
+  });
+
+  group('Between two styles', () {
+    final a = everything(), b = everything(second: true);
+    Style plain(Style style) => style.resolve({});
+
+    test('The ends are the styles themselves', () {
+      expect(Style.lerp(a, b, 0), plain(a));
+      expect(Style.lerp(a, b, 1), plain(b));
+      expect(Style.lerp(a, a, 0.5), plain(a));
+      expect(StyleTween(begin: a, end: b).transform(0), a);
+      expect(StyleTween(begin: a, end: b).transform(1), b);
+      expect(
+          StyleTween(begin: a, end: b).transform(0.25), Style.lerp(a, b, 0.25));
+    });
+
+    test('Everything is half way', () {
+      final half = Style.lerp(a, b, 0.5);
+      expect(half.width, 20);
+      expect(half.height, 21);
+      expect(half.minWidth, 22);
+      expect(half.maxWidth, 23);
+      expect(half.minHeight, 24);
+      expect(half.maxHeight, 25);
+      expect(half.margin, const EdgeInsets.fromLTRB(2.5, 3, 3.5, 4));
+      expect(half.padding, const EdgeInsets.fromLTRB(5.5, 6, 6.5, 7));
+      expect(half.selfAlignment, const Alignment(-0.5, -0.5));
+      expect(half.childAlignment, Alignment.center);
+      expect(half.overlayColor, isSameColorAs(const Color(0x33808080)));
+      expect(half.side, isA<BorderSide>().having((s) => s.width, 'width', 4));
+      expect(half.outline, isA<BorderSide>().having((s) => s.width, 'w', 5));
+      expect(half.shadows, hasLength(2));
+      expect(half.shadows!.first.blurRadius, 1);
+      expect(half.insetShadows!.single.offset, const Offset(1.5, 2));
+      expect(half.opacity, 0.5);
+      expect(half.backdropBlur, 4);
+      expect(half.offset, const Offset(3, 6));
+      expect(half.scale, 1);
+      expect(half.turns, 0.25);
+      expect(half.transformAlignment, Alignment.bottomCenter);
+      expect(half.textStyle!.fontSize, 20);
+      expect(half.shape, isA<MorphShapeBorder>());
+      // What can't be mixed is there at once, or from the middle on.
+      expect(half.mouseCursor, b.mouseCursor);
+      expect(half.motion, b.motion);
+      expect(Style.lerp(a, b, 0.49).textAlign, a.textAlign);
+      expect(half.textAlign, b.textAlign);
+      expect(half.clipBehavior, b.clipBehavior);
+    });
+
+    test('Only sizes and positions go too far', () {
+      final below = Style.lerp(a, b, -0.5), above = Style.lerp(a, b, 1.5);
+      expect((below.width, above.width), (0, 40));
+      expect((below.height, above.height), (1, 41));
+      expect((below.scale, above.scale), (0, 2));
+      expect((below.turns, above.turns), (0, 0.5));
+      expect((below.offset, above.offset),
+          (const Offset(-1, -2), const Offset(7, 14)));
+      expect(above.childAlignment, const Alignment(-2, 2));
+      // A size can't be less than nothing.
+      expect(Style.lerp(a, b, -5).width, 0);
+
+      expect((below.opacity, above.opacity), (0.25, 0.75));
+      expect((below.backdropBlur, above.backdropBlur), (2, 6));
+      expect((below.minWidth, above.minWidth), (12, 32));
+      expect((below.margin, above.margin), (a.margin, b.margin));
+      expect(above.overlayColor, isSameColorAs(b.overlayColor!));
+      expect(above.textStyle!.fontSize, 30);
+      expect(above.side!.width, 6);
+    });
+
+    test('The box itself knows how it gets to a size of 0', () {
+      final sizes = <(Style Function(double size), double? Function(Style))>[
+        ((size) => Style(width: size), (style) => style.width),
+        ((size) => Style(height: size), (style) => style.height),
+        ((size) => Style(minWidth: size), (style) => style.minWidth),
+        ((size) => Style(minHeight: size), (style) => style.minHeight),
+        ((size) => Style(maxWidth: size), (style) => style.maxWidth),
+        ((size) => Style(maxHeight: size), (style) => style.maxHeight),
+      ];
+      for (final (make, sizeOf) in sizes) {
+        double? between(double a, double b) =>
+            sizeOf(make(a).onTheWayTo(make(b), 0.25));
+        expect(between(10, 20), 12.5);
+        expect(between(20, 0), 0);
+        expect(between(0, 20), 20);
+
+        // 20 pixels less each second. A minimum or a maximum has no speed.
+        final speed = StyleSpeed.between(make(30), make(10), 1);
+        final hasSpeed = !speed.isNone;
+        double? after(double size, double seconds) =>
+            sizeOf(speed.after(make(size), seconds));
+        expect(after(50, 0.5), hasSpeed ? 40 : 50);
+        expect(after(50, 5), hasSpeed ? 0 : 50);
+        expect(after(0, -1), 0);
+        expect(after(double.infinity, 1), double.infinity);
+      }
+      // A length that is no size can be anything.
+      final speed =
+          StyleSpeed.between(const Style(scale: 3), const Style(scale: 1), 1);
+      expect(speed.after(const Style(scale: 1), 2).scale, -3);
+    });
+
+    test('What only one of them has starts from what it is without it', () {
+      const none = Style();
+      Style half(Style style) => Style.lerp(none, style, 0.5);
+      expect(half(const Style(margin: EdgeInsets.all(8))).margin,
+          const EdgeInsets.all(4));
+      expect(half(const Style(padding: EdgeInsets.all(8))).padding,
+          const EdgeInsets.all(4));
+      expect(half(const Style(opacity: 0)).opacity, 0.5);
+      expect(half(const Style(scale: 2)).scale, 1.5);
+      expect(half(const Style(turns: 1)).turns, 0.5);
+      expect(half(const Style(backdropBlur: 8)).backdropBlur, 4);
+      expect(
+          half(const Style(offset: Offset(2, 4))).offset, const Offset(1, 2));
+      expect(half(const Style(overlayColor: Color(0x80000000))).overlayColor!.a,
+          closeTo(0.25, 0.01));
+      expect(
+          half(const Style(outline: BorderSide(width: 4))).outline!.width, 2);
+      final shadow = half(const Style(
+              shadows: [BoxShadow(offset: Offset(4, 0), blurRadius: 2)]))
+          .shadows!
+          .single;
+      expect(shadow.offset, const Offset(2, 0));
+      expect(shadow.color.a, closeTo(0.5, 0.01));
+      // Only the box itself knows how large it is without a size.
+      expect(half(const Style(width: 10)).width, 10);
+      expect(Style.lerp(const Style(width: 10), none, 0.1).width, isNull);
+      expect(half(const Style(width: double.infinity)).width, double.infinity);
+      expect(
+          half(const Style(childAlignment: Alignment.topLeft)).childAlignment,
+          Alignment.topLeft);
+    });
+
+    test('A shadow that appears already has its colors', () {
+      const colors = [Color(0xFF0044CC), Color(0xFFFFCC00)];
+      const shadow =
+          ShapeShadow(blurRadius: 4, gradient: LinearGradient(colors: colors));
+      for (final (a, b, t) in const [
+        (Style(), Style(shadows: [shadow]), 0.25),
+        (Style(shadows: [shadow]), Style(), 0.75),
+      ]) {
+        final between = Style.lerp(a, b, t).shadows!.single as ShapeShadow;
+        expect(between.gradient!.colors,
+            [for (final color in colors) color.withValues(alpha: 0.25)]);
+      }
+    });
+
+    test('A border can belong to the shape or to the style', () {
+      const shape =
+          Style(shape: StadiumBorder(side: BorderSide(color: red, width: 2)));
+      const own = Style(side: BorderSide(color: blue, width: 6));
+      expect(Style.lerp(shape, own, 0.5).side!.width, 4);
+      expect(Style.lerp(own, shape, 0.25).side!.width, 5);
+      // A border that is only on one side fades instead.
+      const line = Style(shape: Border(left: BorderSide(width: 6)));
+      for (final between in [
+        Style.lerp(own, line, 0.5),
+        Style.lerp(line, own, 0.5),
+      ]) {
+        expect(between.side, isNull);
+        expect(between.shape, isA<MorphShapeBorder>());
+        // It finds its way back.
+        expect(Style.lerp(between, own, 1), own);
+        expect(Style.lerp(between, line, 0.5).side, isNull);
+        expect(Style.lerp(between, own, 0.5).side, isNull);
+      }
+      // The shape does it alone if both have one.
+      const other =
+          Style(shape: StadiumBorder(side: BorderSide(color: red, width: 6)));
+      final half = Style.lerp(shape, other, 0.5);
+      expect(half.side, isNull);
+      expect((half.shape! as StadiumBorder).side.width, 4);
+    });
+
+    test('Two shapes of the same kind stay of that kind', () {
+      Style rounded(double radius) => Style(
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(radius)));
+      expect(Style.lerp(rounded(2), rounded(6), 0.5), rounded(4));
+      expect(
+          Style.lerp(rounded(2), const Style(shape: CircleBorder()), 0.5).shape,
+          isA<MorphShapeBorder>());
+    });
+
+    test('The fill goes from one to the other', () {
+      Decoration fill(Style a, Style b, double t) => Style.lerp(a, b, t).fill!;
+      const color = Style(color: red), other = Style(color: blue);
+      expect((fill(color, other, 0.5) as BoxDecoration).color,
+          isSameColorAs(Color.lerp(red, blue, 0.5)!));
+      // A color and a gradient need no cross-fade.
+      expect(
+          (fill(color, const Style(gradient: lines), 0.5) as BoxDecoration)
+              .gradient,
+          isA<LinearGradient>());
+      // A gradient hides the color below it, so that one can't shine through.
+      expect(
+          fill(const Style(color: blue, gradient: lines),
+              const Style(color: red, gradient: lines), 0.5),
+          const BoxDecoration(gradient: lines));
+      expect(
+          fill(const Style(gradient: lines), const Style(gradient: rings), 0.5),
+          isNot(isA<BoxDecoration>()));
+      expect(
+          Style.lerp(const Style(), const Style(scale: 2), 0.5).fill, isNull);
+      // On the way, any other fill can still go on top.
+      final mix = Style.lerp(
+          const Style(gradient: lines), const Style(gradient: rings), 0.5);
+      expect(mix.merge(const Style(scale: 2)).fill, mix.fill);
+      for (final MapEntry(key: name, value: (over, _))
+          in allProperties.entries) {
+        if (!const {'color', 'gradient', 'image'}.contains(name)) continue;
+        expect(mix.merge(over).fill, isA<BoxDecoration>(), reason: name);
+      }
+    });
+
+    test('A cut starts and stops little by little', () {
+      const cut = Style(clipBehavior: Clip.antiAlias), none = Style();
+      expect((cut.cut, none.cut), (1, 0));
+      expect(const Style(clipBehavior: Clip.none).cut, 0);
+      for (final t in [0.25, 0.75]) {
+        expect(Style.lerp(none, cut, t).cut, t);
+        expect(Style.lerp(cut, none, t).cut, 1 - t);
+        expect(Style.lerp(cut, none, t).clipBehavior, Clip.antiAlias);
+        expect(Style.lerp(none, cut, t).clipBehavior, Clip.antiAlias);
+      }
+      // Also if the way starts in the middle of another one.
+      final half = Style.lerp(none, cut, 0.5);
+      expect(Style.lerp(half, none, 0.5).cut, 0.25);
+      expect(Style.lerp(half, cut, 0.5).cut, 0.75);
+      expect(half.merge(none).cut, 0.5);
+      expect(half.merge(cut).cut, 1);
+    });
+
+    test('Everything can go on from the middle', () {
+      final half = Style.lerp(a, b, 0.5);
+      for (final t in [-0.2, 0.0, 0.3, 1.0, 1.2]) {
+        for (final style in [a, b, half, const Style()]) {
+          Style.lerp(half, style, t);
+          Style.lerp(style, half, t);
+        }
+      }
+      expect(Style.lerp(half, b, 1), plain(b));
+      expect(Style.lerp(half, half, 0.5), half);
     });
   });
 }
