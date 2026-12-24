@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/all_properties.dart';
 import 'support/drawn_picture.dart';
+import 'support/drawn_text.dart';
 import 'support/painters.dart';
 import 'support/pictures.dart';
 import 'support/pixels.dart';
@@ -18,7 +19,7 @@ const size = Size(110, 90);
 const motion =
     StyleMotion.curve(Duration(milliseconds: 600), Curves.easeInOutCubic);
 
-const words = Text('Two lines of text');
+const words = DrawnText('Two lines of text');
 
 /// Seven moments of a box: with its first style, and on the way through the
 /// others.
