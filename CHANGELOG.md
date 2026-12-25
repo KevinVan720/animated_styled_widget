@@ -1,3 +1,26 @@
+## [1.0.0-beta.2] - 12/25/2026
+
+**Faster**
+
+- If only one of many boxes changes, the others are no longer drawn again.
+- A box that is moved, turned, scaled or faded isn't drawn again either.
+- Boxes in each other, sizes that come from the content, keyframes, boxes that follow a scroll position, inner shadows, and shapes that get another color or border all take less time in every frame.
+- The package adds about half as much to the size of an app, unless that loads styles from JSON: 300 KB of download instead of 570 KB.
+
+**Fixed**
+
+- Boxes in an `IntrinsicWidth` or `IntrinsicHeight`, such as in most menus, move as smoothly as everywhere else. If they got less space than they asked for, came to a limit, or got another style while they moved, they could jump by more than 100 pixels.
+- A long text in such a box breaks at the edge of its box, also on the way. Before, it was in one line that only broke at the end.
+- If a box had cut off some of its content, like a card with "Show more", it now uncovers it as it opens. Before, all of it was there at once, also outside of the box.
+- If a short text gets enough space for one line, it has one line at once, and the box uncovers it. Before, it only changed to one line when the box had stopped, and stuck out of it until then.
+- The color of a `ListTile` and the ink of a button move together with the box that they are in, also in a list.
+- With three or more boxes in each other, those in between no longer jump when only the innermost one starts to move.
+- In a row that is aligned to baselines, everything follows the text in a box that moves, whatever is between the box and the row.
+- A box always ends where its style wants it to be, also if it is around a widget with a fixed size with moving boxes in it.
+- With a `FractionalOffset`, the content no longer jumps when a spring is interrupted.
+- If only the opacity follows a `Listenable`, the screen also changes if nothing else asks for a new frame.
+- There are no more exceptions if a box that appears without a motion has other boxes in it, or if Flutter asks a box on its way how high it would be with an endless width, or where its text is.
+
 ## [1.0.0-beta.1] - 12/24/2026
 
 A new start: there is one widget, `StyledContainer`, and it moves smoothly from

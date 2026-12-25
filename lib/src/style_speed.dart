@@ -2,6 +2,7 @@ import 'dart:math' show max;
 
 import 'package:animated_styled_widget/src/style.dart';
 import 'package:animated_styled_widget/src/style_property.dart';
+import 'package:animated_styled_widget/src/style_way.dart';
 import 'package:flutter/widgets.dart';
 
 /// How fast a style changes in a second.
@@ -30,6 +31,9 @@ class StyleSpeed {
 
   /// Whether nothing moves.
   bool get isNone => _speeds.isEmpty;
+
+  /// Whether this [property] moves.
+  bool isIn(StyleProperty property) => _speeds.containsKey(property);
 
   /// How fast everything is that a finger can move: the offset, and the value
   /// for a painter.
@@ -80,7 +84,7 @@ class StyleSpeed {
 
   /// The [style] after so many [seconds] with this speed.
   Style after(Style style, double seconds) =>
-      style.onTheWayTo(style, 1, speed: this, push: seconds);
+      StyleWay(style, style, speed: this).at(1, push: seconds);
 
   static Object? _minus(Object? a, Object? b) => switch ((a, b)) {
         // The box itself knows how it gets to a size that isn't a number.
@@ -88,9 +92,18 @@ class StyleSpeed {
         (final Offset a, final Offset b) => a - b,
         (final EdgeInsetsGeometry a, final EdgeInsetsGeometry b) =>
           a.subtract(b),
-        (final AlignmentGeometry a, final AlignmentGeometry b) => a.add(b * -1),
+        (final AlignmentGeometry a, final AlignmentGeometry b) =>
+          _fromMiddle(a).add(_fromMiddle(b) * -1),
         (final StyleAmounts a, final StyleAmounts b) => a + b * -1,
         _ => null,
+      };
+
+  /// The same [alignment], but not as a [FractionalOffset]. That one counts
+  /// from a corner, so the way from one to another would look like a place.
+  static AlignmentGeometry _fromMiddle(AlignmentGeometry alignment) =>
+      switch (alignment) {
+        FractionalOffset(:final x, :final y) => Alignment(x, y),
+        _ => alignment,
       };
 
   static Object _plus(Object a, Object b) => switch ((a, b)) {

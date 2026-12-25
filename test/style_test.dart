@@ -1,11 +1,15 @@
+import 'dart:math';
+
 import 'package:animated_styled_widget/animated_styled_widget.dart';
 import 'package:animated_styled_widget/src/style.dart';
 import 'package:animated_styled_widget/src/style_property.dart';
 import 'package:animated_styled_widget/src/style_speed.dart';
+import 'package:animated_styled_widget/src/style_way.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/all_properties.dart';
+import 'support/random_style.dart';
 
 void main() {
   final public = StyleProperty.values.where((property) => !property.isInternal);
@@ -340,7 +344,7 @@ void main() {
       ];
       for (final (make, sizeOf) in sizes) {
         double? between(double a, double b) =>
-            sizeOf(make(a).onTheWayTo(make(b), 0.25));
+            sizeOf(StyleWay(make(a), make(b)).at(0.25));
         expect(between(10, 20), 12.5);
         expect(between(20, 0), 0);
         expect(between(0, 20), 20);
@@ -359,6 +363,26 @@ void main() {
       final speed =
           StyleSpeed.between(const Style(scale: 3), const Style(scale: 1), 1);
       expect(speed.after(const Style(scale: 1), 2).scale, -3);
+    });
+
+    test('A box on its way has everything that has changed', () {
+      final random = Random(3);
+      for (int i = 0; i < 400; i++) {
+        final a = randomStyle(random), other = randomStyle(random);
+        // Most of the time, only a few properties change.
+        final changes = random.nextDouble();
+        final b = StyleInternals.of(
+            <T extends Object>(StyleProperty<T> property) =>
+                property.of(random.nextDouble() < changes ? other : a));
+        final way = StyleWay(a, b);
+        for (final t in [0.0, 0.3, 1.0, 1.2]) {
+          final style = way.at(t);
+          for (final property in StyleProperty.values) {
+            expect(property.of(style), property.lerp(a, b, t),
+                reason: '${property.name} at $t, from $a to $b');
+          }
+        }
+      }
     });
 
     test('What only one of them has starts from what it is without it', () {

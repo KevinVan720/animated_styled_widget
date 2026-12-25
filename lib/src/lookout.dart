@@ -4,6 +4,11 @@ import 'package:animated_styled_widget/src/render_styled_box.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
+/// Something that wants to know after each frame what somebody can see.
+abstract interface class Watcher {
+  void look(Sight sight);
+}
+
 /// Tells boxes after each frame what somebody can see.
 ///
 /// It never asks for a frame itself: if nothing is drawn, nothing has changed.
@@ -12,28 +17,28 @@ class Lookout {
 
   static final instance = Lookout._();
 
-  final _listeners = <void Function(Sight sight)>{};
+  final _watchers = Set<Watcher>.identity();
   bool _isWaiting = false;
 
-  /// Calls the [listener] after this frame and after each one that comes later.
-  void add(void Function(Sight sight) listener) {
-    _listeners.add(listener);
+  /// Lets the [watcher] look after this frame and after each one that comes
+  /// later.
+  void add(Watcher watcher) {
+    _watchers.add(watcher);
     _wait();
   }
 
-  void remove(void Function(Sight sight) listener) =>
-      _listeners.remove(listener);
+  void remove(Watcher watcher) => _watchers.remove(watcher);
 
   void _wait() {
-    if (_isWaiting || _listeners.isEmpty) return;
+    if (_isWaiting || _watchers.isEmpty) return;
     _isWaiting = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _isWaiting = false;
       // An error in one of them must not be the end for all others.
       _wait();
       final sight = Sight();
-      for (final listener in [..._listeners]) {
-        if (_listeners.contains(listener)) listener(sight);
+      for (final watcher in [..._watchers]) {
+        if (_watchers.contains(watcher)) watcher.look(sight);
       }
     });
   }
@@ -50,11 +55,14 @@ class Sight {
   ///
   /// Boxes in the same list share most of the way to the screen, so nobody has
   /// to find this out twice.
-  final _windows = <RenderObject, (Rect, Size)?>{};
+  final _windows = Map<RenderObject, (Rect, Size)?>.identity();
 
-  (Rect, Size)? _windowOf(RenderObject node) => _windows.containsKey(node)
-      ? _windows[node]
-      : _windows[node] = _findWindow(node);
+  (Rect, Size)? _windowOf(RenderObject node) {
+    final known = _windows[node];
+    return known != null || _windows.containsKey(node)
+        ? known
+        : _windows[node] = _findWindow(node);
+  }
 
   (Rect, Size)? _findWindow(RenderObject node) {
     final parent = node.parent;

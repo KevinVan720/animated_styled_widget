@@ -12,9 +12,9 @@ Map<String, dynamic> saveKeyframes(Keyframes keyframes) {
     'frames': [for (final frame in frames) frame.toJson()],
     if (stops != null) 'stops': [...stops],
     if (curve != null)
-      if (curveJson.save(curve) case final saved?) 'curve': saved,
+      if (saveCurve(curve) case final saved?) 'curve': saved,
     if (curves != null)
-      'curves': [for (final curve in curves) curveJson.save(curve)],
+      'curves': [for (final curve in curves) saveCurve(curve)],
     'trigger': _saveTrigger(keyframes.trigger),
     'timeline': _saveTimeline(keyframes.timeline),
     if (keyframes.isEssential) 'isEssential': true,
@@ -38,20 +38,20 @@ Keyframes readKeyframes(Map<dynamic, dynamic> json) {
     return values.contains(null) ? null : [...values.nonNulls];
   }
 
-  final stops = listOf('stops', frames.length, numberJson.read);
+  final stops = listOf('stops', frames.length, readNumber);
   return Keyframes(
     frames.isEmpty ? const [Style()] : frames,
     stops: stops != null && stops.isNotEmpty && areStops(stops) ? stops : null,
-    curve: _read(curveJson, json['curve']),
-    curves: listOf('curves', frames.length - 1, curveJson.read),
+    curve: _read(readCurve, json['curve']),
+    curves: listOf('curves', frames.length - 1, readCurve),
     trigger: _readTrigger(json['trigger']),
     timeline: _readTimeline(json['timeline']),
     isEssential: json['isEssential'] == true,
   );
 }
 
-T? _read<T extends Object>(JsonType<T> type, Object? saved) =>
-    saved == null ? null : type.read(saved);
+T? _read<T extends Object>(T? Function(Object saved) read, Object? saved) =>
+    saved == null ? null : read(saved);
 
 Object _saveTrigger(StyleTrigger trigger) {
   switch (trigger) {
@@ -88,7 +88,7 @@ StyleTrigger _readTrigger(Object? saved) => switch (saved) {
       {'type': 'change' || 'listenable' || 'enter' || 'leave'} =>
         const StyleTrigger.change(null),
       {'type': 'visible'} => StyleTrigger.visible(
-          fraction: (_read(numberJson, saved['fraction']) ?? 0).clamp(0, 1),
+          fraction: (_read(readNumber, saved['fraction']) ?? 0).clamp(0, 1),
           once: saved['once'] != false),
       _ => const StyleTrigger.visible(),
     };
@@ -101,8 +101,8 @@ Object _saveTimeline(StyleTimeline timeline) {
       final count = timeline.count;
       return {
         'type': count == 1 && !reverse ? 'time' : 'repeat',
-        'duration': durationJson.save(duration),
-        if (delay != Duration.zero) 'delay': durationJson.save(delay),
+        'duration': saveDuration(duration),
+        if (delay != Duration.zero) 'delay': saveDuration(delay),
         if (reverse) 'reverse': true,
         if (count != null && (count != 1 || reverse)) 'count': count,
       };
@@ -130,8 +130,8 @@ Object _saveTimeline(StyleTimeline timeline) {
 StyleTimeline _readTimeline(Object? saved) {
   const usual = StyleTimeline.time(Duration(milliseconds: 400));
   if (saved is! Map) return usual;
-  final duration = _read(durationJson, saved['duration']);
-  final delay = _read(durationJson, saved['delay']) ?? Duration.zero;
+  final duration = _read(readDuration, saved['duration']);
+  final delay = _read(readDuration, saved['delay']) ?? Duration.zero;
   switch (saved['type']) {
     case 'time' when duration != null:
       return StyleTimeline.time(duration, delay: delay);
@@ -145,7 +145,7 @@ StyleTimeline _readTimeline(Object? saved) {
       final axis = saved['axis'];
       return StyleTimeline.view(axis: Axis.values.asNameMap()[axis]);
     case 'scroll':
-      final distance = _read(numberJson, saved['distance']);
+      final distance = _read(readNumber, saved['distance']);
       return StyleTimeline.scroll(
           distance: distance != null && distance > 0 ? distance : null);
     case 'value':

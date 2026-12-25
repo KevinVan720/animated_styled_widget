@@ -167,7 +167,8 @@ class StyledContainer extends StatefulWidget {
 }
 
 class _StyledContainerState extends State<StyledContainer>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver
+    implements Watcher {
   late final _animation =
       StyleAnimation(vsync: this, onRest: () => widget.onEnd?.call())
         ..addListener(_onRefresh);
@@ -399,11 +400,12 @@ class _StyledContainerState extends State<StyledContainer>
     final isLooking = _animation.isAppearing || _director.needsSight;
     if (isLooking == _isLooking) return;
     _isLooking = isLooking;
-    isLooking ? Lookout.instance.add(_look) : Lookout.instance.remove(_look);
+    isLooking ? Lookout.instance.add(this) : Lookout.instance.remove(this);
   }
 
   /// Finds out after a frame what somebody can see of the box.
-  void _look(Sight sight) {
+  @override
+  void look(Sight sight) {
     final renderBox = context.findRenderObject();
     if (renderBox is! RenderStyledBox || !renderBox.hasSize) return;
     // It can still be there, but not for long.
@@ -435,7 +437,7 @@ class _StyledContainerState extends State<StyledContainer>
   void dispose() {
     if (_usesFocus) FocusManager.instance.removeListener(_updateFocus);
     _setObserver(false);
-    Lookout.instance.remove(_look);
+    Lookout.instance.remove(this);
     _focusNode.dispose();
     _director.dispose();
     _animation.dispose();
@@ -461,6 +463,14 @@ class _StyledContainerState extends State<StyledContainer>
     if (!_isBuilding) setState(() {});
   }
 
+  /// Tells everything around the box that its content is somewhere else now.
+  ///
+  /// For example, the color of a ListTile in the box and the ink of an InkWell
+  /// are drawn by the Material around it. Otherwise, it wouldn't notice that.
+  void _onMove() {
+    if (mounted) const LayoutChangedNotification().dispatch(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_hasAimed) {
@@ -477,6 +487,7 @@ class _StyledContainerState extends State<StyledContainer>
       onChange: _setOwn,
       onTap: _onTap,
       onClose: _setClosed,
+      onMove: _onMove,
       configuration: _hasImage
           ? createLocalImageConfiguration(context)
           : ImageConfiguration.empty,
@@ -517,6 +528,7 @@ class _StyledBox extends SingleChildRenderObjectWidget {
     required this.onChange,
     required this.onTap,
     required this.onClose,
+    required this.onMove,
     required this.configuration,
     required super.child,
   });
@@ -525,7 +537,7 @@ class _StyledBox extends SingleChildRenderObjectWidget {
   final bool isHidden, isSensitive;
   final ValueGetter<Offset> scrolled;
   final void Function(WidgetState state, bool isOn) onChange;
-  final VoidCallback onTap;
+  final VoidCallback onTap, onMove;
   final ValueChanged<bool> onClose;
   final ImageConfiguration configuration;
 
@@ -540,6 +552,7 @@ class _StyledBox extends SingleChildRenderObjectWidget {
         onChange: onChange,
         onTap: onTap,
         onClose: onClose,
+        onMove: onMove,
       );
 
   @override

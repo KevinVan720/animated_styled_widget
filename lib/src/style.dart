@@ -620,6 +620,11 @@ class StyleTween extends Tween<Style> {
 
 /// What only the rest of this package needs to know about a [Style].
 extension StyleInternals on Style {
+  /// A style without any for states, that has this [value] for each property.
+  static Style of(
+          T? Function<T extends Object>(StyleProperty<T> property) value) =>
+      Style._(value);
+
   // These are not a part of the API.
   Color? get ownIconColor => _iconColor;
   double? get ownCut => _cut;
@@ -712,18 +717,45 @@ extension StyleInternals on Style {
       const Style().replacing(properties, this);
 
   /// Whether a box looks the same with the [other] style.
-  bool looksLike(Style other, {StyleProperty? except}) =>
-      identical(this, other) ||
-      _isSame(other, onlyVisible: true, except: except);
+  bool looksLike(Style other) =>
+      identical(this, other) || _isSame(other, _visible);
+  static final _visible = [
+    for (final property in StyleProperty.values)
+      if (property.isVisible) property,
+  ];
 
-  bool _isSame(Style other, {bool onlyVisible = false, StyleProperty? except}) {
+  /// Whether the drawing of a box is the same with the [other] style, even if
+  /// that moves or fades the box as a whole.
+  bool isDrawnLike(Style other) =>
+      identical(this, other) ||
+      // A painter can make something out of everything in a style.
+      _isSame(other, painter == null ? _drawn : _visible);
+  static final _drawn = [
+    for (final property in _visible)
+      if (!property.isOfLayer && property != StyleProperty.amounts) property,
+  ];
+
+  /// Whether the box and its content are at the same place in the layout.
+  bool isPlacedLike(Style other) =>
+      identical(this, other) || _isSame(other, _ofPlace);
+  static final _ofPlace = [
+    for (final property in StyleProperty.values)
+      if (property.isPlace) property,
+  ];
+
+  /// Whether both styles move and fade the box as a whole in the same way.
+  bool isMovedLike(Style other) =>
+      _ofLayer.every((property) => property.meansSame(this, other));
+  static final _ofLayer = [
+    for (final property in StyleProperty.values)
+      if (property.isOfLayer) property,
+  ];
+
+  bool _isSame(Style other,
+      [List<StyleProperty> properties = StyleProperty.values]) {
     // This is called often, and a loop is the fastest way.
-    for (final property in StyleProperty.values) {
-      if ((property.isVisible || !onlyVisible) &&
-          property != except &&
-          !property.isSame(this, other)) {
-        return false;
-      }
+    for (final property in properties) {
+      if (!property.isSame(this, other)) return false;
     }
     return true;
   }
@@ -744,22 +776,4 @@ extension StyleInternals on Style {
   /// state.
   bool any(bool Function(Style style) test) =>
       test(this) || _states.any((state) => state != null && state.any(test));
-
-  /// The style of a box on the way from [this] one to [b].
-  ///
-  /// Unlike in [Style.lerp], a size is already the one of [b] if the box is
-  /// closed, or only as large as its content, with one of them. The box itself
-  /// knows how it gets there.
-  ///
-  /// If the box already had a [speed] before, that has given it a [push], as if
-  /// it had gone on like that for this many seconds.
-  Style onTheWayTo(Style b, double t,
-          {StyleSpeed speed = StyleSpeed.none, double push = 0}) =>
-      Style._(<T extends Object>(StyleProperty<T> property) {
-        final end = property.of(b);
-        final value = property.isSize && (property.of(this) == 0 || end == 0)
-            ? end
-            : property.lerp(this, b, t);
-        return push == 0 ? value : speed.move(property, value, push);
-      });
 }

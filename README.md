@@ -9,7 +9,7 @@ and press, and animations that follow the time, your scrolling, or anything else
 Version 1 is still a beta, so you have to ask for it:
 
 ```sh
-flutter pub add "animated_styled_widget:^1.0.0-beta.1"
+flutter pub add "animated_styled_widget:^1.0.0-beta.2"
 ```
 
 Do you come from version 0.5? See
@@ -348,9 +348,9 @@ a controller. In debug mode, a message tells you what has been left out.
   `AnimatedSize` or an `AnimatedSwitcher` around the content.
 - Don't change the size of texts in an animation. Each time that a line breaks at
   another word, the text jumps.
-- While a box moves, its content is drawn again in each frame, unless it only fades.
-  If that takes long, for example for a chart, put a `RepaintBoundary` around the
-  content.
+- While a box moves, its content is drawn again in each frame, unless only its
+  `opacity`, `offset`, `scale` or `turns` change. If that takes long, for example for
+  a chart, put a `RepaintBoundary` around the content.
 - When a box starts to move, it first finds out how large it will be. If a
   `LayoutBuilder` in it shows other widgets for that size, those that were there
   start anew. With a `GlobalKey`, they stay as they are, for example where a list is

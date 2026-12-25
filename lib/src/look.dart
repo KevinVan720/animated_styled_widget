@@ -53,8 +53,13 @@ class Look {
 
   /// The kind of place that a [style] gives to a box. If two styles have the
   /// same one, each style between them says where the box is.
-  static int kindOf(Style style) => _places.fold(
-      0, (kind, property) => kind * 4 + _kindOf(property.of(style)));
+  static int kindOf(Style style) {
+    int kind = 0;
+    for (final property in _places) {
+      kind = kind * 4 + _kindOf(property.of(style));
+    }
+    return kind;
+  }
 
   static Map<int, (Style, double)> _byKind(Iterable<(Style, double)> parts) {
     final all = <int, (Style, double)>{};
@@ -72,6 +77,11 @@ class Look {
     }
     return all.length < 2 ? const {} : all;
   }
+
+  /// Whether both certainly look the same, because they have the very same
+  /// style.
+  bool isSameAs(Look other) =>
+      identical(style, other.style) && _parts.isEmpty && other._parts.isEmpty;
 
   /// The same with a [frame] on top of it.
   Look merge(Style frame) => _parts.isEmpty
