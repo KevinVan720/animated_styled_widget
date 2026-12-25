@@ -25,7 +25,8 @@ enum Between {
   padding,
   row,
   column,
-  expanded;
+  expanded,
+  fixed;
 
   Widget around(Widget box) {
     const next = SizedBox(width: 10, height: 10);
@@ -40,6 +41,7 @@ enum Between {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [Flexible(child: box), next]),
       expanded => Column(children: [Expanded(child: box), next]),
+      fixed => SizedBox(width: 100, height: 60, child: box),
     };
   }
 }
@@ -269,6 +271,8 @@ void main() {
       for (final seed in [201, 268, 344])
         Story(seed, between: Between.column, isTogether: true),
       for (final seed in [465, 515]) Story(seed, between: Between.expanded),
+      Story(83, between: Between.fixed, isTogether: true),
+      for (final seed in [34, 63]) Story(seed, between: Between.fixed),
       for (final between in Between.values)
         for (final seed in more) Story(seed, between: between, isCalm: true),
     ],
@@ -287,6 +291,109 @@ void main() {
       }
     });
   }
+
+  testWidgets('A box that appears without a motion can have others in it',
+      (tester) async {
+    await tester.pumpWidget(page(const StyledContainer(
+      style: Style(
+          width: 100,
+          hidden: Style(width: 50, opacity: 0),
+          motion: StyleMotion.none),
+      child: StyledContainer(
+        style: Style(padding: EdgeInsets.all(8)),
+        child: StyledContainer(
+            style: Style(height: 20), child: SizedBox(width: 10)),
+      ),
+    )));
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(StyledContainer).first),
+        const Size(100, 36));
+  });
+
+  testWidgets('They keep to the rules of Flutter in any widgets',
+      (tester) async {
+    const next = SizedBox(width: 10, height: 10);
+    Widget line(Widget box) => Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [Flexible(child: box), const Text('kg')],
+        );
+    final parents = <Widget Function(Widget box)>[
+      for (final between in Between.values.take(4)) between.around,
+      line,
+      (box) => IntrinsicHeight(child: line(box)),
+      (box) => IntrinsicWidth(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [box, next])),
+      Between.fixed.around,
+      (box) => ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 80, minHeight: 40),
+          child: box),
+    ];
+
+    final mistakes = <String>{};
+    late String story;
+    final onError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      final error = '${details.exception}';
+      if (!error.contains('overflowed')) mistakes.add('$story: $error');
+    };
+    // A box that breaks a rule can also break everything after it.
+    for (final seed in [
+      // These were wrong once.
+      ...[6058, 10407, 41884, 50997, 54568, 66714],
+      for (int i = 0; i < 30 * stories; i++) first + i,
+    ]) {
+      if (mistakes.isNotEmpty) break;
+      final random = Random(seed);
+      Style style() => randomStyle(random, canClose: random.nextInt(4) == 0);
+      Style styleWithStates() => style().copyWith(
+            hidden: random.nextInt(3) == 0 ? style() : null,
+            selected: random.nextInt(3) == 0 ? style() : null,
+            motion: switch (random.nextInt(3)) {
+              0 => StyleMotion.none,
+              1 => const StyleMotion.spring(),
+              _ => linear,
+            },
+          );
+      final depth = 2 + random.nextInt(4);
+      final around = [
+        for (int i = 0; i < depth; i++) parents[random.nextInt(parents.length)],
+      ];
+      final styles = [for (int i = 0; i < depth; i++) styleWithStates()];
+      final isInList = random.nextBool();
+      bool isSelected = false;
+      Widget build() {
+        Widget child = const Text('Style');
+        for (int i = depth - 1; i >= 0; i--) {
+          child = around[i](StyledContainer(
+              style: styles[i],
+              states: {if (isSelected) WidgetState.selected},
+              child: child));
+        }
+        return page(SizedBox(
+            width: 210,
+            height: 130,
+            child: isInList ? SingleChildScrollView(child: child) : child));
+      }
+
+      for (int frame = 0; frame < 24; frame++) {
+        story = 'Seed $seed, frame $frame';
+        if (frame % 8 == 0) {
+          if (frame > 0) styles[random.nextInt(depth)] = styleWithStates();
+          isSelected = random.nextBool();
+          await tester.pumpWidget(build());
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+    FlutterError.onError = onError;
+    expect(mistakes, isEmpty);
+  });
 
   testWidgets('Once they are at rest, it does not matter what was before',
       (tester) async {

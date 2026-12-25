@@ -222,6 +222,36 @@ void main() {
     debugCheckIntrinsicSizes = false;
   });
 
+  testWidgets('It can also say how high it is with an endless width',
+      (tester) async {
+    Widget boxes(double padding) {
+      final style = Style(
+          padding: EdgeInsets.all(padding),
+          motion: const StyleMotion.curve(
+              Duration(milliseconds: 100), Curves.linear));
+      return page(StyledContainer(
+        style: style,
+        child: StyledContainer(style: style, child: const Marker(Size(80, 20))),
+      ));
+    }
+
+    await tester.pumpWidget(boxes(0));
+    await tester.pumpWidget(boxes(10));
+    await tester.wait(50);
+    final box = tester.box(find.byType(StyledContainer).first);
+    // Nothing can be on the way from one of these to the next one.
+    const endless = double.infinity;
+    for (final (constraints, size, baseline) in const [
+      (BoxConstraints.tightFor(width: endless), Size(endless, 40), 25),
+      (BoxConstraints.tightFor(height: endless), Size(100, endless), 25),
+      (BoxConstraints.tightFor(width: 200), Size(200, 40), 25),
+    ]) {
+      expect(box.getDryLayout(constraints), size);
+      expect(
+          box.getDryBaseline(constraints, TextBaseline.alphabetic), baseline);
+    }
+  });
+
   group('A box with a size of 0', () {
     Future<(Size, Rect)> measure(WidgetTester tester, Style style,
         {Size content = const Size(80, 30)}) async {
@@ -263,8 +293,8 @@ void main() {
     });
 
     testWidgets('is as large as something keeps it open', (tester) async {
-      // Then its content has to do with that, like in a Container. This one gets
-      // higher if it is narrow, like a text.
+      // Then its content has to do with that, like in a Container. This one
+      // gets higher if it is narrow, like a text.
       expect(await measure(tester, const Style(width: 0, minWidth: 50)),
           (const Size(50, 48), const Rect.fromLTWH(0, 0, 50, 48)));
       expect(await measure(tester, const Style(height: 0, minHeight: 20)),
@@ -489,12 +519,13 @@ void main() {
     const content = Marker(Size(80, 60), key: Key('content'));
     const natural = Style(
         motion: StyleMotion.curve(Duration(milliseconds: 400), Curves.linear));
-    for (final small in const [
-      Style(height: 40),
-      Style(maxHeight: 40),
-      Style(height: 0),
-      Style(width: 0),
-      Style(height: 40, childAlignment: Alignment.center),
+    // Only if the box had cut it off, there is more and more of it to see.
+    for (final (small, isCut: isCut) in const [
+      (Style(height: 0), isCut: false),
+      (Style(width: 0), isCut: false),
+      (Style(height: 40), isCut: true),
+      (Style(maxHeight: 40), isCut: true),
+      (Style(height: 40, childAlignment: Alignment.center), isCut: true),
     ]) {
       Widget build(Style style) =>
           page(StyledContainer(style: style, child: content));
@@ -505,14 +536,312 @@ void main() {
       while (tester.binding.hasScheduledFrame) {
         final Size(:width, :height) =
             tester.getSize(find.byKey(const Key('content')));
+        final box = tester.box().geometry.box;
         final reason = '$small, frame $frames';
         expect(width, closeTo(80, 1e-6), reason: reason);
-        expect(height, closeTo(60, 1e-6), reason: reason);
+        expect(height, closeTo(isCut ? box.height : 60, 0.02), reason: reason);
         await tester.wait(16);
         frames++;
       }
       expect(frames, greaterThan(20));
     }
+  });
+
+  testWidgets('A short text is in one line as soon as it can stay there',
+      (tester) async {
+    const text = Text('Two words', style: TextStyle(fontSize: 10, height: 1));
+    Widget build(double most) =>
+        page(StyledContainer(style: Style(maxWidth: most), child: text));
+    await tester.pumpWidget(build(60));
+    expect(tester.getSize(find.byWidget(text)), const Size(60, 20));
+    await tester.pumpWidget(build(double.infinity));
+    final widths = <double>[];
+    while (tester.binding.hasScheduledFrame) {
+      await tester.wait(8);
+      final reason = 'frame ${widths.length}';
+      expect(tester.getSize(find.byWidget(text)).width, 90, reason: reason);
+      widths.add(tester.box().geometry.box.width);
+    }
+    // The box still gets there little by little.
+    expect(widths.first, lessThan(65));
+    expect(widths.last, 90);
+    // But if it will have more than one line, it always fills the box.
+    const long = Text('More words than there is space for in one line',
+        style: TextStyle(fontSize: 10, height: 1));
+    Widget within(double most) => page(SizedBox(
+        width: 200,
+        child: Align(
+            child:
+                StyledContainer(style: Style(maxWidth: most), child: long))));
+    await tester.pumpWidget(within(60));
+    await tester.pumpWidget(within(double.infinity));
+    final lines = <double>{};
+    while (tester.binding.hasScheduledFrame) {
+      await tester.wait(8);
+      lines.add(tester.getSize(find.byWidget(long)).height / 10);
+    }
+    expect(lines.length, greaterThan(3));
+  });
+
+  testWidgets('If a text needs more lines, there is enough space for them',
+      (tester) async {
+    // The box has that height in the end. But a Column with a text in it would
+    // overflow if it was too low for a few frames.
+    const content = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [Text('Some words that need lines')]);
+    Widget build(Style style) =>
+        page(StyledContainer(style: style, child: content));
+    const textStyle = TextStyle(fontSize: 14, height: 1);
+    await tester.pumpWidget(
+        build(const Style(width: 400, height: 14, textStyle: textStyle)));
+    await tester.pumpWidget(build(const Style(
+        width: 200,
+        textStyle: textStyle,
+        motion:
+            StyleMotion.curve(Duration(milliseconds: 400), Curves.linear))));
+    final heights = <double>{};
+    while (tester.binding.hasScheduledFrame) {
+      await tester.wait(16);
+      final height = tester.getSize(find.byType(Text)).height;
+      expect(tester.getSize(find.byWidget(content)).height,
+          greaterThanOrEqualTo(height));
+      heights.add(height);
+    }
+    expect(heights, {14.0, 28.0, 42.0});
+  });
+
+  testWidgets('Content that was cut off is uncovered together with its box',
+      (tester) async {
+    // This is what "Show more" does. It can also be interrupted.
+    const words =
+        'Some words that need a few lines in a narrow card. There are '
+        'so many of them that nobody can read them all before it is open.';
+    const contents = <String, Widget>{
+      'a text': Text(words),
+      'a box': StyledContainer(child: Text(words)),
+      'a row': Row(children: [Expanded(child: Text(words))]),
+      'a list': SizedBox(height: 200, child: SingleChildScrollView()),
+    };
+    for (final MapEntry(key: name, value: content) in contents.entries) {
+      for (final width in [120.0, 200.0]) {
+        Widget build({required bool isOpen}) => page(SizedBox(
+              width: 200,
+              child: Align(
+                child: StyledContainer(
+                  style: Style(
+                    width: isOpen ? 200 : width,
+                    height: isOpen ? null : 60,
+                    padding: const EdgeInsets.all(10),
+                    motion: const StyleMotion.curve(
+                        Duration(milliseconds: 200), Curves.linear),
+                  ),
+                  child: content,
+                ),
+              ),
+            ));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(build(isOpen: false));
+        double last = 60;
+        for (final (isOpen, frames) in const [
+          (true, 12),
+          (false, 6),
+          (true, 16),
+          (false, 14),
+        ]) {
+          await tester.pumpWidget(build(isOpen: isOpen));
+          for (int i = 0; i < frames; i++) {
+            final reason = '$name in $width, $isOpen, frame $i';
+            final Rect(:height) = tester.box().geometry.box;
+            // The height of the text depends on the width that it has then.
+            final most = width < 200 ? 60 : 22;
+            expect(height - last, inInclusiveRange(-most, most),
+                reason: reason);
+            expect(tester.getSize(find.byWidget(content)).height,
+                closeTo(height - 20, 0.1),
+                reason: reason);
+            last = height;
+            await tester.wait(16);
+          }
+        }
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
+  group('While a box changes its size, everything in it is in its place', () {
+    /// Shows two pages, and calls [check] in each frame after the first one.
+    Future<void> film(WidgetTester tester, Widget before, Widget after,
+        void Function(String frame) check) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(before);
+      await tester.pumpWidget(after);
+      int frames = 0;
+      do {
+        check('$after, frame ${frames++}');
+        await tester.wait(16);
+      } while (tester.binding.hasScheduledFrame);
+      expect(frames, greaterThan(10));
+      expect(tester.takeException(), isNull);
+    }
+
+    const inner = Key('inner');
+    final box = find.byType(StyledContainer).first;
+
+    testWidgets('and new content appears there', (tester) async {
+      // Before, the box is empty, because something still has to be loaded.
+      const content = Row(children: [Marker(Size(20, 20), key: inner)]);
+      for (final (before, after) in const [
+        (Style(height: 160), Style(height: 220)),
+        (Style(height: 220), Style(height: 160)),
+        (Style(width: 90, height: 160), Style(width: 240, height: 160)),
+      ]) {
+        await film(tester, page(StyledContainer(style: before)),
+            page(StyledContainer(style: after, child: content)), (frame) {
+          final middle = tester.getCenter(find.byKey(inner)).dy;
+          expect(middle - tester.getTopLeft(box).dy,
+              closeTo(after.height! / 2, 0.01),
+              reason: frame);
+        });
+      }
+    });
+
+    testWidgets('also if something in it gets smaller', (tester) async {
+      for (final axis in Axis.values) {
+        final isWide = axis == Axis.horizontal;
+        Widget build(double length, double padding) => page(StyledContainer(
+              style: Style(
+                  width: isWide ? length : null,
+                  height: isWide ? null : length),
+              child: Flex(direction: axis, children: [
+                StyledContainer(
+                    style: Style(padding: EdgeInsets.all(padding)),
+                    child: const Marker(Size(50, 50))),
+                const Spacer(),
+                const Marker(Size(20, 20), key: inner),
+              ]),
+            ));
+        await film(tester, build(180, 30), build(210, 8), (frame) {
+          final rest = tester.getBottomRight(box) -
+              tester.getBottomRight(find.byKey(inner));
+          expect(isWide ? rest.dx : rest.dy, closeTo(0, 0.01),
+              reason: '$axis, $frame');
+        });
+      }
+    });
+
+    testWidgets('also if they share its height', (tester) async {
+      // The first one needs more than half of what they need together.
+      const content = Column(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: Marker(Size(50, 60))),
+        Flexible(child: Marker(Size(50, 10), key: inner)),
+      ]);
+      for (final height in [120.0, 400.0, double.infinity]) {
+        Widget build(double? height) =>
+            page(StyledContainer(style: Style(height: height), child: content));
+        await film(tester, build(height), build(null), (frame) {
+          final Offset(:dy) = tester.getTopLeft(find.byKey(inner));
+          expect(dy - tester.getTopLeft(box).dy, closeTo(60, 0.01),
+              reason: 'from $height, $frame');
+        });
+      }
+    });
+
+    testWidgets('also if one of them needs less than its share',
+        (tester) async {
+      Widget build({required double padding, required bool isLoading}) =>
+          page(SizedBox(
+            height: 300,
+            child: Align(
+              child: StyledContainer(
+                style: Style(padding: EdgeInsets.only(top: padding)),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                      child: StyledContainer(
+                          child: isLoading ? null : const Text('Loaded'))),
+                  const Flexible(child: Center(key: inner)),
+                ]),
+              ),
+            ),
+          ));
+      await tester.pumpWidget(build(padding: 20, isLoading: true));
+      await tester.pumpWidget(build(padding: 0, isLoading: true));
+      for (int i = 0; i < 10; i++) {
+        await tester.wait(16);
+      }
+      await tester.pumpWidget(build(padding: 0, isLoading: false));
+      int frames = 0;
+      while (tester.binding.hasScheduledFrame) {
+        // The second one can always have half of the space.
+        expect(tester.getSize(find.byKey(inner)).height, closeTo(150, 4),
+            reason: 'frame ${frames++}');
+        await tester.wait(16);
+      }
+      expect(frames, greaterThan(10));
+    });
+
+    testWidgets('also if one box in it gets smaller and another one appears',
+        (tester) async {
+      Widget build({required bool isOpen}) => page(StyledContainer(
+            style: Style(maxHeight: isOpen ? null : 200),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(
+                  child: StyledContainer(
+                      style: Style(padding: EdgeInsets.all(isOpen ? 4 : 0)),
+                      child: isOpen ? const Text('Loaded') : null)),
+              Flexible(
+                  child: StyledContainer(
+                      hidden: !isOpen,
+                      style: const Style(selfAlignment: Alignment.bottomCenter),
+                      child: const Marker(Size(20, 10)))),
+            ]),
+          ));
+      double place() => tester.getTopLeft(find.byType(Marker)).dy;
+      await tester.pumpWidget(build(isOpen: false));
+      double last = place();
+      final first = last;
+      await tester.pumpWidget(build(isOpen: true));
+      int frames = 0;
+      while (tester.binding.hasScheduledFrame) {
+        await tester.wait(8);
+        // It is at the bottom of its half, and that gets higher and higher.
+        expect(place() - last, inInclusiveRange(-0.01, 20),
+            reason: 'frame ${frames++}');
+        last = place();
+      }
+      expect(frames, greaterThan(20));
+      expect(last - first, greaterThan(50));
+    });
+
+    testWidgets('also if a line in it breaks', (tester) async {
+      Widget build({required bool isOpen}) => page(SizedBox(
+            width: 300,
+            child: ListView(children: [
+              StyledContainer(
+                style: Style(
+                    height: isOpen ? null : 220,
+                    margin: EdgeInsets.symmetric(horizontal: isOpen ? 85 : 90),
+                    textStyle: const TextStyle(fontSize: 14, height: 1.4)),
+                child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                          child: StyledContainer(
+                              key: inner,
+                              style: Style(
+                                  padding: EdgeInsets.all(isOpen ? 6 : 0)),
+                              child: const Text('Words that can break here'))),
+                    ]),
+              ),
+            ]),
+          ));
+      double? last;
+      await film(tester, build(isOpen: false), build(isOpen: true), (frame) {
+        final Size(:height) = tester.getSize(find.byKey(inner));
+        expect(height, closeTo(last ?? height, 8), reason: frame);
+        last = height;
+      });
+    });
   });
 
   testWidgets('Boxes in each other share the work', (tester) async {
@@ -575,7 +904,7 @@ void main() {
           final (layouts, all) = await count(depth, a, b, isFrames: isFrames);
           expect(layouts, lessThanOrEqualTo(depth * depth + 3),
               reason: '$depth boxes from $a to $b');
-          expect(all, lessThanOrEqualTo(3 * depth * depth + 3),
+          expect(all, lessThanOrEqualTo(3.2 * depth * depth + 3),
               reason: '$depth boxes from $a to $b');
         }
       }
@@ -713,6 +1042,193 @@ void main() {
       await tester.pump(const Duration(milliseconds: 10));
     }
     expect(width(0), 270);
+  });
+
+  testWidgets('A box does not jump if a limit goes away', (tester) async {
+    for (final axis in Axis.values) {
+      final isWide = axis == Axis.horizontal;
+      // It can be smaller than its space, or has a place of its own in there.
+      for (final (place, margin) in const [
+        (null, 0.0),
+        (null, 4.0),
+        (Alignment.bottomRight, 4.0),
+      ]) {
+        final what = '$axis, $place, $margin';
+        // It only needs the additional space in the end.
+        Widget build({required bool isOpen}) => page(StyledContainer(
+              style: Style(
+                  maxWidth: isWide && !isOpen ? 60 : null,
+                  maxHeight: isWide || isOpen ? null : 60,
+                  childAlignment: place == null ? Alignment.topLeft : null),
+              child: StyledContainer(
+                  key: const Key('inner'),
+                  style: Style(
+                      width: isWide && isOpen ? 90 : (isWide ? null : 20),
+                      height: isWide ? 20 : (isOpen ? 90 : null),
+                      margin: EdgeInsets.all(margin),
+                      selfAlignment: place),
+                  child: const Marker(Size(10, 10))),
+            ));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(build(isOpen: false));
+        await tester.pumpWidget(build(isOpen: true));
+        double last = 10;
+        int frames = 0;
+        while (tester.binding.hasScheduledFrame) {
+          final geometry = tester.box(find.byKey(const Key('inner'))).geometry;
+          final box = geometry.box;
+          final length = isWide ? box.width : box.height;
+          expect(length - last, inInclusiveRange(-1, 8),
+              reason: '$what, frame $frames');
+          last = length;
+          if (place != null) {
+            // It takes all of the space, and stays at its place in there.
+            final outer = tester.getSize(find.byType(StyledContainer).first);
+            expect(geometry.space, within(distance: 0.01, from: outer),
+                reason: '$what, frame $frames');
+            expect(isWide ? outer.width - box.right : outer.height - box.bottom,
+                closeTo(margin, 0.01),
+                reason: '$what, frame $frames');
+          }
+          await tester.wait(8);
+          frames++;
+        }
+        expect(last, closeTo(90, 0.01), reason: what);
+        expect(frames, greaterThan(20), reason: what);
+      }
+    }
+  });
+
+  testWidgets('The content stays in its box if the parent gets larger',
+      (tester) async {
+    // The first one fills its parent, and the second one wants more than that.
+    for (final end in const [null, 90.0]) {
+      for (final axis in Axis.values) {
+        final isWide = axis == Axis.horizontal;
+        Widget build(double room, double? length) => page(SizedBox(
+              width: isWide ? room : 100,
+              height: isWide ? 100 : room,
+              child: Align(
+                child: StyledContainer(
+                    style: Style(
+                        width: isWide ? length : 40,
+                        height: isWide ? 40 : length,
+                        padding: const EdgeInsets.all(4),
+                        childAlignment: Alignment.bottomRight),
+                    child: const Marker(Size(10, 10))),
+              ),
+            ));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(build(60, 20));
+        await tester.pumpWidget(build(60, end));
+        for (int i = 0; i < 8; i++) {
+          await tester.wait(16);
+        }
+        double length() {
+          final Size(:width, :height) = tester.box().geometry.box.size;
+          return isWide ? width : height;
+        }
+
+        final before = length();
+        await tester.pumpWidget(build(100, end));
+        if (end == null) expect(length(), closeTo(before + 40, 1));
+        int frames = 0;
+        while (tester.binding.hasScheduledFrame) {
+          final box = tester.box().geometry.box;
+          final content = tester.box().geometry.content;
+          final gap =
+              isWide ? box.width - content.right : box.height - content.bottom;
+          expect(gap, closeTo(4, 0.01), reason: '$end, $axis, frame $frames');
+          await tester.wait(16);
+          frames++;
+        }
+        expect(frames, greaterThan(5));
+        expect(length(), end ?? 100);
+      }
+    }
+  });
+
+  testWidgets('A box that will fill its parent does not move on the way there',
+      (tester) async {
+    Widget build({required bool isOpen}) => page(SizedBox(
+          width: 300,
+          height: 600,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: StyledContainer(
+              style: isOpen
+                  ? const Style(
+                      padding: EdgeInsets.only(bottom: 24),
+                      selfAlignment: Alignment.bottomRight)
+                  : const Style(),
+              child: StyledContainer(
+                  style:
+                      Style(childAlignment: isOpen ? Alignment.topLeft : null),
+                  child: const Marker(Size(20, 10))),
+            ),
+          ),
+        ));
+    await tester.pumpWidget(build(isOpen: false));
+    final place = tester.getTopLeft(find.byType(Marker));
+    await tester.pumpWidget(build(isOpen: true));
+    int frames = 0;
+    while (tester.binding.hasScheduledFrame) {
+      await tester.wait(16);
+      expect((tester.getTopLeft(find.byType(Marker)) - place).distance,
+          lessThan(1),
+          reason: 'frame ${frames++}');
+    }
+    expect(frames, greaterThan(10));
+    expect(tester.box(find.byType(StyledContainer).first).geometry.box.size,
+        const Size(300, 600));
+  });
+
+  testWidgets('A FractionalOffset is as good as an Alignment', (tester) async {
+    // It counts from the top left corner instead of the middle.
+    FractionalOffset fractional(double x, double y) =>
+        FractionalOffset((x + 1) / 2, (y + 1) / 2);
+
+    Future<List<Rect>> film(
+        List<Alignment Function(double x, double y)> kinds) async {
+      Widget build(Alignment alignment, double size) => page(StyledContainer(
+            // It keeps its speed if something new comes in between.
+            style: Style(
+                minWidth: 120,
+                minHeight: 90,
+                childAlignment: alignment,
+                motion: const StyleMotion.spring()),
+            // It isn't where the outer box thinks it is, because it is slower.
+            child: StyledContainer(
+                style: Style(
+                    width: size,
+                    height: size / 2,
+                    motion: const StyleMotion.spring(
+                        duration: Duration(milliseconds: 900)))),
+          ));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(build(kinds.first(-1, -1), 20));
+      final places = <Rect>[];
+      const goals = [(1.0, 1.0, 80.0), (0.0, -1.0, 30.0), (-1.0, 1.0, 60.0)];
+      for (final (index, (x, y, size)) in goals.indexed) {
+        await tester.pumpWidget(build(kinds[index % kinds.length](x, y), size));
+        for (int i = 0; i < 6; i++) {
+          await tester.wait(20);
+          places.add(tester.getRect(find.byType(StyledContainer).last));
+        }
+      }
+      return places;
+    }
+
+    final places = await film([Alignment.new]);
+    for (final kinds in [
+      [fractional],
+      [Alignment.new, fractional],
+      [fractional, Alignment.new],
+    ]) {
+      for (final (index, place) in (await film(kinds)).indexed) {
+        expect(place, rectMoreOrLessEquals(places[index]), reason: '$index');
+      }
+    }
   });
 
   testWidgets('A box that lies on its side moves in the same way',

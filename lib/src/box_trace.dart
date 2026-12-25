@@ -4,6 +4,7 @@ import 'package:animated_styled_widget/src/box_geometry.dart';
 import 'package:animated_styled_widget/src/look.dart';
 import 'package:animated_styled_widget/src/style.dart';
 import 'package:animated_styled_widget/src/style_animation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 /// Where a box was in a frame, and how it got there.
@@ -29,10 +30,7 @@ class BoxTrace {
     this.share = const Size(1, 1),
     this.surprises = const [],
     double time = 0,
-  }) : geometry = _at(moment, base, excess, speed, share, [
-          for (final surprise in surprises)
-            (surprise.excess, surprise.left(time)),
-        ]);
+  }) : geometry = _at(moment, base, excess, speed, share, surprises, time);
 
   /// Where a box comes from that nobody has seen before.
   BoxTrace.first(BoxGeometry geometry)
@@ -40,26 +38,45 @@ class BoxTrace {
 
   static BoxGeometry _at(Moment moment, BoxGeometry base, Excess? excess,
       BoxGeometry? speed, Size share,
-      [List<(BoxGeometry, double)> others = const []]) {
+      [List<Surprise> surprises = const [], double time = 0]) {
+    if (excess == null && speed == null && surprises.isEmpty) return base;
     // If keyframes take over a part of the size, that part is not there any
     // more.
     double part(double now, double before) => now < before ? now / before : 1;
     final x = part(moment.share.width, share.width);
     final y = part(moment.share.height, share.height);
+    BoxGeometry left(BoxGeometry excess) =>
+        x == 1 && y == 1 ? excess : excess.withPartOfSize(x, y);
     // On its own, one of them could be too much for the size of the box. So
     // this is about all of them together.
     BoxGeometry sum = BoxGeometry.none;
-    void add(BoxGeometry excess, double times) =>
-        sum = BoxGeometry.sum(sum, 1, excess, times);
-    void addOwn(BoxGeometry excess, double times) =>
-        add(x == 1 && y == 1 ? excess : excess.withPartOfSize(x, y), times);
-    if (excess case (final excess, :final at)) addOwn(excess, moment.left / at);
-    if (speed != null) addOwn(speed, moment.push);
-    for (final (excess, times) in others) {
-      add(excess, times);
+    if (excess case (final excess, :final at)) {
+      sum = BoxGeometry.sum(sum, 1, left(excess), moment.left / at);
     }
-    return base.plus(sum, 1);
+    if (speed != null) sum = BoxGeometry.sum(sum, 1, left(speed), moment.push);
+    return base.plus(_after(surprises, time, sum), 1);
   }
+
+  /// This [sum] with what is left of the [surprises] at this [time].
+  static BoxGeometry _after(
+      List<Surprise> surprises, double time, BoxGeometry sum) {
+    for (final surprise in surprises) {
+      sum = BoxGeometry.sum(sum, 1, surprise.excess, surprise.left(time));
+    }
+    return sum;
+  }
+
+  /// Why the box was laid out, and how often that was the reason before in the
+  /// same frame. If this is an answer to the parent, it is the number of the
+  /// question instead.
+  int reason = 0, number = 0;
+
+  /// What the box was told then.
+  BoxConstraints constraints = const BoxConstraints();
+
+  /// Whether a question in the next frame has gone on from it. Then it was only
+  /// a question, too, if there is another one with the same [reason].
+  bool wasOnlyAsked = false;
 
   /// Where the box is.
   BoxGeometry geometry;
@@ -109,18 +126,24 @@ class BoxTrace {
   /// moves.
   ///
   /// The content can be somewhere else than where the box expects it. So the
-  /// box goes on like this until both are there.
+  /// box goes on like this until both are there. It also does as long as it has
+  /// to [fitInto] what it has asked for on the way.
   bool isUnderWay = false;
 
   /// Finds out whether the box [isUnderWay] after the [last] trace.
   void goOnAfter(BoxTrace? last, {required bool contentGoesOn}) =>
       isUnderWay = isOnTheWay ||
+          fit != null ||
           hasAsked && (contentGoesOn || last != null && last.contentGoesOn);
 
   /// Where the box is at another [moment] of the same motion, if it has this
   /// [base] then, and if there were no [surprises].
   BoxGeometry at(Moment moment, {BoxGeometry? base}) =>
       _at(moment, base ?? this.base, excess, speed, share);
+
+  /// What is left of the [surprises] at this [time].
+  BoxGeometry surprisesAt(double time) =>
+      _after(surprises, time, BoxGeometry.none);
 
   /// How fast that is.
   BoxGeometry speedAt(Moment moment) {
@@ -176,6 +199,40 @@ class BoxTrace {
   Size growthTo(Size letter) => Size(
       letter.width / this.letter.width, letter.height / this.letter.height);
 
+  /// How much the [next] room changes the width and the height of the box, if
+  /// it has this [base] there. A limit that it doesn't reach changes nothing.
+  Offset changeByRoom(BoxConstraints next, BoxGeometry base) {
+    const visible = BoxGeometry.visible;
+    final before = this.base.space, now = base.space;
+    double of(double limit, double nextLimit, bool isReached) =>
+        isReached && limit.isFinite && nextLimit.isFinite
+            ? (limit - nextLimit).abs()
+            : 0;
+    return Offset(
+        max(
+            of(
+                room.minWidth,
+                next.minWidth,
+                before.width <= room.minWidth + visible ||
+                    now.width <= next.minWidth + visible),
+            of(
+                room.maxWidth,
+                next.maxWidth,
+                before.width >= room.maxWidth - visible ||
+                    now.width >= next.maxWidth - visible)),
+        max(
+            of(
+                room.minHeight,
+                next.minHeight,
+                before.height <= room.minHeight + visible ||
+                    now.height <= next.minHeight + visible),
+            of(
+                room.maxHeight,
+                next.maxHeight,
+                before.height >= room.maxHeight - visible ||
+                    now.height >= next.maxHeight - visible)));
+  }
+
   /// How much the width and the height of the [room] would change with the
   /// [next] one.
   Offset changeOfRoom(BoxConstraints next) {
@@ -200,9 +257,82 @@ class BoxTrace {
   /// that is with each of these styles.
   List<double>? lengths;
 
+  /// What the parent will give back for this answer if the box is where it
+  /// moves to, or at one [end] of the styles that it is between.
+  double lengthAt(int? end) =>
+      (end == null ? null : lengths?.elementAtOrNull(end)) ?? base.space.width;
+
+  /// Where the motion of such an answer has started, if the parent had given
+  /// the box something else than it had asked for, and whether that was less.
+  ({double length, bool isLess})? start;
+
+  /// Whether this answer doesn't go on from the last one, because of such a
+  /// [start]. Nobody has seen the difference. But if a box around this one is
+  /// on its own way, it has to find a new one from where it is.
+  bool startsAnew = false;
+
+  /// The [excess] at the next [moment], if the box has this [base] then, in
+  /// the [next] room.
+  ///
+  /// It goes along with what keyframes do to the base. But if the parent had
+  /// given the box less than it wanted, it wasn't on the way with them. So it
+  /// stays there until its own way really starts, and then goes to where they
+  /// are.
+  ///
+  /// The parent can also give the box more and more space. If the box only
+  /// needs that in the end, it doesn't get larger at once. But if its [plan]
+  /// says that it fills the room, it goes along with it. And if the parent says
+  /// how large it is, that can also be what the box has asked for, unless it is
+  /// aligned in there.
+  Excess? excessOver(
+      BoxGeometry base, BoxConstraints next, BoxPlan plan, Moment moment) {
+    final excess = this.excess;
+    if (excess == null) return null;
+    final (more, :at) = excess;
+    if (start case (:final length, isLess: true)) {
+      return (
+        BoxGeometry(Size(length, 0), Rect.zero, Rect.zero).minus(base),
+        at: max(at, moment.left)
+      );
+    }
+    final last = this.base, alignment = plan.selfAlignment;
+    final isAligned = alignment != null;
+    final whole = plan.margin.inflateSize(last.box.size);
+    final isWider = !plan.fillsWidth &&
+        (isAligned || !next.hasTightWidth) &&
+        whole.width >= room.maxWidth - BoxGeometry.visible &&
+        base.box.width > last.box.width;
+    final isHigher = !plan.fillsHeight &&
+        (isAligned || !next.hasTightHeight) &&
+        whole.height >= room.maxHeight - BoxGeometry.visible &&
+        base.box.height > last.box.height;
+    if (!isWider && !isHigher) return excess;
+    final held = BoxGeometry.sum(more, 1, last.minus(base), 1);
+    // A box that is aligned in its space always takes all of that, and stays at
+    // its place in there.
+    final now = alignment == null
+        ? held
+        : BoxGeometry(
+            more.space,
+            more.box.topLeft -
+                    alignment
+                        .alongOffset(last.box.size - base.box.size as Offset) &
+                held.box.size,
+            held.content,
+            held.anchor);
+    return (
+      BoxGeometry.join(isWider ? now : more, isHigher ? now : more),
+      at: at
+    );
+  }
+
   /// What the content has said each time that the box asked it to find the
   /// [base].
   List<Answer> answers = const [];
+
+  /// How much wider and higher the content still gets at this [base], because of
+  /// other boxes in it.
+  Offset rest = Offset.zero;
 
   /// What the box looked like, and whether keyframes had a say in where it was.
   Look? look;
@@ -211,12 +341,39 @@ class BoxTrace {
   /// Whether the parent only gave back the size that the box had asked for.
   bool ownsWidth = false, ownsHeight = false;
 
+  /// Whether the parent had given it less than that when it started to move.
+  bool hadLessWidth = false, hadLessHeight = false;
+
+  /// How much space there was in the box for its content.
+  Size inside = Size.zero;
+
   /// What the content was told, to show it like that.
   BoxConstraints? given;
 
   /// How far it then looked out of its place on each side. That is less than
   /// nothing where it didn't get there.
   EdgeInsets overhang = EdgeInsets.zero;
+
+  /// Where the [content] is seen on the way to this [goal]. Where it already
+  /// was in its place, it stays there. Otherwise, a text that is laid out for
+  /// the end could still break somewhere else.
+  Rect seenOnTheWay(Rect content, {required Rect goal}) {
+    bool isSame(double a, double b) => (a - b).abs() < BoxGeometry.visible;
+    final before = geometry.content, now = overhang.inflateRect(content);
+    final staysX =
+        isSame(before.left, goal.left) && isSame(before.right, goal.right);
+    final staysY =
+        isSame(before.top, goal.top) && isSame(before.bottom, goal.bottom);
+    return Rect.fromLTRB(
+        staysX ? goal.left : now.left,
+        staysY ? goal.top : now.top,
+        staysX ? goal.right : now.right,
+        staysY ? goal.bottom : now.bottom);
+  }
+
+  /// How much larger the box is than it would be on its own, because it had to
+  /// [fitInto] what its parent gave it.
+  BoxGeometry? fit;
 
   /// If the parent only gave back the size that the box had asked for, the box
   /// is as large as that, whatever its content has done since then.
@@ -225,8 +382,8 @@ class BoxTrace {
     final x = ownsWidth ? constraints.maxWidth - width : 0.0;
     final y = ownsHeight ? constraints.maxHeight - height : 0.0;
     if (max(x.abs(), y.abs()) < BoxGeometry.visible) return;
-    final excess = Rect.fromLTWH(0, 0, x, y);
-    geometry = geometry.plus(BoxGeometry(excess.size, excess, excess), 1);
+    fit = BoxGeometry.growth(x, y);
+    geometry = geometry.plus(fit!, 1);
   }
 
   /// Whether the content is as large as it wants to be, and not stretched.
@@ -256,40 +413,49 @@ class BoxTrace {
   /// between, or the one that it moves to from the [last] frame, with the size
   /// that it has there.
   void fade(BoxTrace? last, List<(BoxPlan plan, Size size)> ends) {
-    double below(double before,
-        {required double Function(Size size) of,
-        required bool Function(BoxPlan plan) closes}) {
-      const most = BoxGeometry.ajar;
-      // How large it is with those that don't close it.
-      final open = [
-        for (final (plan, size) in ends)
-          if (!closes(plan) && !BoxGeometry.isClosed(of(size))) of(size),
-      ];
-      if (ends.length > 1) {
-        return open.length == ends.length
-            ? 0
-            : min(most, open.isEmpty ? most : open.reduce(max));
-      }
-      if (!isOnTheWay || last == null) return closes(ends.single.$1) ? most : 0;
-      final start = of(last.geometry.box.size);
-      if (open.isEmpty) return before > 0 ? before : min(most, start);
-      return min(open.single, BoxGeometry.isClosed(start) ? most : before);
-    }
+    fadeWidth = _fadeBelow(last, ends, isWide: true);
+    fadeHeight = _fadeBelow(last, ends, isWide: false);
+  }
 
-    fadeWidth = below(last?.fadeWidth ?? 0,
-        of: (size) => size.width, closes: (plan) => plan.closesWidth);
-    fadeHeight = below(last?.fadeHeight ?? 0,
-        of: (size) => size.height, closes: (plan) => plan.closesHeight);
+  double _fadeBelow(BoxTrace? last, List<(BoxPlan plan, Size size)> ends,
+      {required bool isWide}) {
+    const most = BoxGeometry.ajar;
+    bool closes(BoxPlan plan) => isWide ? plan.closesWidth : plan.closesHeight;
+    double of(Size size) => isWide ? size.width : size.height;
+    if (ends.length == 1 && (!isOnTheWay || last == null)) {
+      return closes(ends.first.$1) ? most : 0;
+    }
+    // How many of them don't close it, and how large it is with the largest.
+    int open = 0;
+    double size = 0;
+    for (final (plan, sizeThen) in ends) {
+      if (closes(plan) || BoxGeometry.isClosed(of(sizeThen))) continue;
+      open++;
+      size = max(size, of(sizeThen));
+    }
+    if (ends.length > 1) {
+      return open == ends.length ? 0 : min(most, open == 0 ? most : size);
+    }
+    final start = of(last!.geometry.box.size);
+    final before = isWide ? last.fadeWidth : last.fadeHeight;
+    if (open == 0) return before > 0 ? before : min(most, start);
+    return min(size, BoxGeometry.isClosed(start) ? most : before);
   }
 }
 
 /// What the content does while its box gets wider or narrower, or higher or
 /// lower.
 ///
-/// It [follows] if it already took all the space that there was. It [fills] the
-/// box if it also takes all of it at the end of the way. And it [hadRoom] if it
-/// was already as large on this way as it will be in the end.
-typedef ContentWay = ({bool follows, bool fills, bool hadRoom});
+/// It [follows] if it already took all the space that it got. That can be less
+/// than there was in the box, unless the box [wasFull]. It [fills] the box if it
+/// also takes all of it at the end of the way. And it [hadRoom] if it was
+/// already as large on this way as it will be in the end.
+typedef ContentWay = ({
+  bool follows,
+  bool wasFull,
+  bool fills,
+  bool hadRoom,
+});
 
 /// How large the content is with these constraints, in a box with a style of
 /// this [Look.kindOf].
@@ -368,7 +534,7 @@ class Surprise {
   /// How much of the [excess] is left at this [time], from 1 to 0. It takes a
   /// moment until the box moves, and it comes to a gentle stop.
   double left(double time) {
-    final left = 1 - ((time - since) / length).clamp(0.0, 1.0);
+    final left = 1 - clampDouble((time - since) / length, 0, 1);
     return left * left * left * (4 - 3 * left);
   }
 }

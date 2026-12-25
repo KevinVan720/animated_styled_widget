@@ -95,6 +95,11 @@ class KeyframesPlayer {
           !_keyframes.isEndless &&
           !(_rounds.isPaused && _box.isHidden);
 
+  /// Whether something that they follow, like a scroll position, has taken them
+  /// somewhere between their first and their last frame.
+  bool get isFollowing =>
+      _isOn && _source != null && _progress > 0 && _progress < 1;
+
   // What they follow.
 
   /// What they follow, if that isn't the time or something in the box itself.
@@ -103,8 +108,14 @@ class KeyframesPlayer {
 
   void _listenTo(Listenable? next, Listenable? last) {
     if (next == last) return;
-    last?.removeListener(_box.refresh);
-    next?.addListener(_box.refresh);
+    last?.removeListener(_goAlong);
+    next?.addListener(_goAlong);
+  }
+
+  /// Most boxes of a long list aren't on the screen. When somebody scrolls,
+  /// nothing changes for them.
+  void _goAlong() {
+    if (_place.$1 != _progress) _box.refresh();
   }
 
   /// Whether they stay at their first frame until somebody says that they can
@@ -299,6 +310,10 @@ class KeyframesPlayer {
 
   // What they look like.
 
+  /// The two frames that they were between the last time, over what was under
+  /// them, and over nothing.
+  _Step? _step, _stepOverNothing;
+
   bool get _isInFirstStep {
     final (progress, isFirst) = _place;
     return isFirst && _keyframes.at(progress).$1 == 0;
@@ -311,13 +326,22 @@ class KeyframesPlayer {
     final start = before != null && _isRestarted && _isInFirstStep
         ? under.replacing(_changed, before)
         : under;
-    final whole = _box.lookBetween(start.merge(frames[index]),
-        under.merge(frames[min(index + 1, frames.length - 1)]), t);
+    final frame = frames[index],
+        next = frames[min(index + 1, frames.length - 1)];
+    final isOverNothing = identical(under, _nothing);
+    _Step? step = isOverNothing ? _stepOverNothing : _step;
+    if (step == null || !step.isBetween(frame, next, start, under)) {
+      step = _Step(frame, next, start, under);
+      isOverNothing ? _stepOverNothing = step : _step = step;
+    }
+    final whole = _box.lookBetween(step.from, step.to, t);
     return before == null || _isRestarted
         ? whole
         : _box.lookBetween(
             whole.replacing(_changed, before), whole, _change.value);
   }
+
+  static const _nothing = Look(Style());
 
   Look _lookOver(Look under) =>
       _box.lookBetween(under, _wholeOver(under), _share.value);
@@ -330,8 +354,30 @@ class KeyframesPlayer {
   /// them, from 0 to 1. With only a minimum or a maximum, the size is still up
   /// to that.
   Size get shareUnder {
-    final look = _lookOver(const Look(Style()));
+    final look = _lookOver(_nothing);
     return Size(look.shareWithout(StyleProperty.width),
         look.shareWithout(StyleProperty.height));
   }
+}
+
+/// Two frames next to each other over what is under them.
+///
+/// In most frames of the screen, only how far the box is between them has
+/// changed. So nobody has to put them together each time.
+class _Step {
+  _Step(this._frame, this._next, this._start, this._under)
+      : from = _start.merge(_frame),
+        to = _under.merge(_next);
+
+  final Style _frame, _next;
+  final Look _start, _under;
+
+  /// What the box looks like at both ends.
+  final Look from, to;
+
+  bool isBetween(Style frame, Style next, Look start, Look under) =>
+      identical(frame, _frame) &&
+      identical(next, _next) &&
+      start.isSameAs(_start) &&
+      under.isSameAs(_under);
 }

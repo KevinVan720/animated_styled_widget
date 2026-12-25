@@ -24,11 +24,30 @@ class BoxGeometry {
 
   /// This geometry with a [share] of an [excess] on top of it.
   BoxGeometry plus(BoxGeometry excess, double share) => BoxGeometry(
-        _plus(Offset.zero & space, Offset.zero & excess.space, share).size,
+        Size(max(0, space.width + excess.space.width * share),
+            max(0, space.height + excess.space.height * share)),
         _plus(box, excess.box, share),
         _plus(content, excess.content, share),
-        anchor + excess.anchor * share,
+        // With a FractionalOffset, the operators would do something else.
+        Alignment(anchor.x + excess.anchor.x * share,
+            anchor.y + excess.anchor.y * share),
       );
+
+  /// What a box has too much of if it is so much wider and higher together with
+  /// its content.
+  static BoxGeometry growth(double width, double height) {
+    final growth = Rect.fromLTWH(0, 0, width, height);
+    return BoxGeometry(growth.size, growth, growth);
+  }
+
+  /// The same, but with only as much space as the [constraints] allow. What is
+  /// in it gets larger or smaller together with it.
+  BoxGeometry constrainedTo(BoxConstraints constraints) {
+    final size = constraints.constrain(space);
+    return size == space
+        ? this
+        : plus(growth(size.width - space.width, size.height - space.height), 1);
+  }
 
   /// What the [other] geometry needs on top of it to become this one.
   BoxGeometry minus(BoxGeometry other) => BoxGeometry(
@@ -36,23 +55,26 @@ class BoxGeometry {
             space.width - other.space.width, space.height - other.space.height),
         _minus(box, other.box),
         _minus(content, other.content),
-        anchor - other.anchor,
+        Alignment(anchor.x - other.anchor.x, anchor.y - other.anchor.y),
       );
 
   /// The sum of two excesses, each as many times as it says.
   static BoxGeometry sum(
-      BoxGeometry a, double timesA, BoxGeometry b, double timesB) {
-    Rect of(Rect a, Rect b) => Rect.fromLTWH(
-        a.left * timesA + b.left * timesB,
-        a.top * timesA + b.top * timesB,
-        a.width * timesA + b.width * timesB,
-        a.height * timesA + b.height * timesB);
-    return BoxGeometry(
-        of(Offset.zero & a.space, Offset.zero & b.space).size,
-        of(a.box, b.box),
-        of(a.content, b.content),
-        a.anchor * timesA + b.anchor * timesB);
-  }
+          BoxGeometry a, double timesA, BoxGeometry b, double timesB) =>
+      BoxGeometry(
+          Size(a.space.width * timesA + b.space.width * timesB,
+              a.space.height * timesA + b.space.height * timesB),
+          _sum(a.box, timesA, b.box, timesB),
+          _sum(a.content, timesA, b.content, timesB),
+          Alignment(a.anchor.x * timesA + b.anchor.x * timesB,
+              a.anchor.y * timesA + b.anchor.y * timesB));
+
+  static Rect _sum(Rect a, double timesA, Rect b, double timesB) =>
+      Rect.fromLTWH(
+          a.left * timesA + b.left * timesB,
+          a.top * timesA + b.top * timesB,
+          a.width * timesA + b.width * timesB,
+          a.height * timesA + b.height * timesB);
 
   /// This excess, with only a part of what the size of the box has too much of.
   BoxGeometry withPartOfSize(double x, double y) {
@@ -86,19 +108,17 @@ class BoxGeometry {
       a.left - b.left, a.top - b.top, a.width - b.width, a.height - b.height);
 
   /// The most that anything here is away from where it is in the [other] one.
-  double distanceTo(BoxGeometry other) {
-    double of(Rect a, Rect b) => max(
-        max((a.left - b.left).abs(), (a.top - b.top).abs()),
-        max((a.width - b.width).abs(), (a.height - b.height).abs()));
-    final Alignment(:x, :y) = anchor - other.anchor;
-    return [
-      of(Offset.zero & space, Offset.zero & other.space),
-      of(box, other.box),
-      of(content, other.content),
-      x.abs(),
-      y.abs(),
-    ].reduce(max);
-  }
+  double distanceTo(BoxGeometry other) => max(
+      max(
+          max((space.width - other.space.width).abs(),
+              (space.height - other.space.height).abs()),
+          max((anchor.x - other.anchor.x).abs(),
+              (anchor.y - other.anchor.y).abs())),
+      max(_distance(box, other.box), _distance(content, other.content)));
+
+  static double _distance(Rect a, Rect b) => max(
+      max((a.left - b.left).abs(), (a.top - b.top).abs()),
+      max((a.width - b.width).abs(), (a.height - b.height).abs()));
 
   /// How much wider the box is than the [other] one, and how much higher.
   Offset changeFrom(BoxGeometry other) {
@@ -176,19 +196,19 @@ class BoxPlan {
     BoxConstraints room = constraints.deflate(margin);
     if (selfAlignment != null) room = room.loosen();
     final wanted = _limits(style, room), limits = wanted.enforce(room);
-    final open = _limits(style, room, isOpen: true).enforce(room);
     BoxConstraints inside(BoxConstraints limits) {
       final inside = limits.deflate(padding);
       return childAlignment == null ? inside : inside.loosen();
     }
 
-    bool closes(double wanted, double most, double open) =>
-        wanted == 0 && most < BoxGeometry.ajar && most < open;
-    final closesWidth = closes(wanted.maxWidth, limits.maxWidth, open.maxWidth);
-    final closesHeight =
-        closes(wanted.maxHeight, limits.maxHeight, open.maxHeight);
     BoxConstraints forChild = inside(limits);
-    if (closesWidth || closesHeight) {
+    bool closesWidth = false, closesHeight = false;
+    if (wanted.maxWidth == 0 || wanted.maxHeight == 0) {
+      final open = _limits(style, room, isOpen: true).enforce(room);
+      bool closes(double wanted, double most, double open) =>
+          wanted == 0 && most < BoxGeometry.ajar && most < open;
+      closesWidth = closes(wanted.maxWidth, limits.maxWidth, open.maxWidth);
+      closesHeight = closes(wanted.maxHeight, limits.maxHeight, open.maxHeight);
       final ifOpen = inside(open);
       final hidden = kept ??
           ifOpen.copyWith(
@@ -202,6 +222,9 @@ class BoxPlan {
       );
     }
     return BoxPlan._(
+      style: style,
+      textDirection: textDirection,
+      kept: kept,
       constraints: constraints,
       margin: margin,
       padding: padding,
@@ -220,6 +243,9 @@ class BoxPlan {
   }
 
   BoxPlan._({
+    required Style style,
+    required TextDirection? textDirection,
+    required BoxConstraints? kept,
     required this.constraints,
     required this.margin,
     required this.padding,
@@ -231,7 +257,27 @@ class BoxPlan {
     required this.closesWidth,
     required this.closesHeight,
     required this.hasChild,
-  });
+  })  : _style = style,
+        _textDirection = textDirection,
+        _kept = kept;
+
+  final Style _style;
+  final TextDirection? _textDirection;
+  final BoxConstraints? _kept;
+
+  /// Whether this is what comes out if somebody makes a plan with all of this.
+  bool isFor(
+    Style style,
+    BoxConstraints constraints, {
+    required bool hasChild,
+    required TextDirection? textDirection,
+    BoxConstraints? kept,
+  }) =>
+      identical(style, _style) &&
+      constraints == this.constraints &&
+      hasChild == this.hasChild &&
+      textDirection == _textDirection &&
+      (!closes || kept == _kept);
 
   /// How much space the content of a box gets that was never open, if there
   /// would be no end to it. A list can't do without one. This is about a
@@ -265,21 +311,27 @@ class BoxPlan {
   /// A box that places its content is as large as it can be, and so is an empty
   /// one.
   bool get _fills => !hasChild || childAlignment != null;
-  bool get _fillsWidth => _fills && limits.hasBoundedWidth;
-  bool get _fillsHeight => _fills && limits.hasBoundedHeight;
+  bool get fillsWidth =>
+      (_fills || _style.width == double.infinity) && limits.hasBoundedWidth;
+  bool get fillsHeight =>
+      (_fills || _style.height == double.infinity) && limits.hasBoundedHeight;
+
+  /// Whether the style itself says how wide or how high the box is.
+  bool get givesWidth => _style.width?.isFinite ?? false;
+  bool get givesHeight => _style.height?.isFinite ?? false;
 
   /// Whether the box has the same size with any content.
   bool get isGiven =>
       !hasChild ||
-      (_fillsWidth || limits.hasTightWidth) &&
-          (_fillsHeight || limits.hasTightHeight);
+      (fillsWidth || limits.hasTightWidth) &&
+          (fillsHeight || limits.hasTightHeight);
 
   /// Where everything is with a [content] of this size.
   BoxGeometry place(Size content) {
     final wanted = padding.inflateSize(content);
     final size = limits.constrain(Size(
-      _fillsWidth ? limits.maxWidth : wanted.width,
-      _fillsHeight ? limits.maxHeight : wanted.height,
+      fillsWidth ? limits.maxWidth : wanted.width,
+      fillsHeight ? limits.maxHeight : wanted.height,
     ));
 
     final outside = margin.inflateSize(size), place = selfAlignment;
@@ -304,6 +356,14 @@ class BoxPlan {
   /// If it counts as [isOpen], a size of 0 is no limit.
   static BoxConstraints _limits(Style style, BoxConstraints room,
       {bool isOpen = false}) {
+    if (style.width == null &&
+        style.height == null &&
+        style.minWidth == null &&
+        style.maxWidth == null &&
+        style.minHeight == null &&
+        style.maxHeight == null) {
+      return const BoxConstraints();
+    }
     double? size(double? size) => size == 0 && isOpen ? null : size;
     // Nothing can be as large as a room without an end.
     double? length(double? length, double most) =>

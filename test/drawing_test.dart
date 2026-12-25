@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart' show Layer, OpacityLayer;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/box.dart';
 import 'support/drawn_picture.dart';
 import 'support/pixels.dart';
 
@@ -289,31 +290,284 @@ void main() {
     expect(await contrast(1, blur: 0.9), lessThan(all.first - 0.01));
   });
 
-  testWidgets('It only has a layer of its own while it needs one',
-      (tester) async {
+  group('A box on its way', () {
     const motion =
         StyleMotion.curve(Duration(milliseconds: 100), Curves.linear);
     const plain = Style(width: 60, height: 40, color: yellow, motion: motion);
-    for (final style in [
-      plain.copyWith(opacity: 0.5),
-      plain.copyWith(backdropBlur: 2),
-    ]) {
+    final moves = {
+      'an offset': plain.copyWith(offset: const Offset(20, 5)),
+      'an offset by a part of itself':
+          plain.copyWith(offsetFraction: const Offset(0.2, 0)),
+      'a scale': plain.copyWith(scale: 1.4),
+      'turns': plain.copyWith(
+          turns: 0.2, transformAlignment: AlignmentDirectional.topStart),
+      'an opacity': plain.copyWith(opacity: 0.4),
+      'no opacity': plain.copyWith(opacity: 0),
+      'all of that': plain.copyWith(
+          offset: const Offset(20, 5), scale: 1.4, turns: 0.2, opacity: 0.4),
+    };
+
+    testWidgets('has a layer of its own, but only while it needs one',
+        (tester) async {
+      final color = plain.copyWith(color: red);
+      final size = plain.copyWith(width: 80, height: 50);
+      final blur = plain.copyWith(backdropBlur: 2);
       final box = find.byType(StyledContainer);
       bool hasLayer() => tester.renderObject(box).needsCompositing;
-      await pixelsOf(tester, const StyledContainer(style: plain));
-      expect(hasLayer(), isFalse);
-      for (final next in [style, plain]) {
-        await pixelsOf(tester, StyledContainer(style: next));
+      for (final style in [...moves.values, blur, color, size]) {
+        await pixelsOf(tester, const StyledContainer(style: plain));
+        expect(hasLayer(), isFalse);
+        for (final next in [style, plain]) {
+          await pixelsOf(tester, StyledContainer(style: next));
+          for (int i = 1; i < 10; i++) {
+            await tester.pump(const Duration(milliseconds: 10));
+            // Something around it that cuts it off has to know this, even if
+            // the layer hardly changes anything yet. If the size changes, what
+            // is around the box has to be drawn again anyway.
+            expect(hasLayer(), style != size, reason: '$next, frame $i');
+          }
+          await tester.pump(const Duration(milliseconds: 10));
+          final isTranslucent = next.opacity == 0.4 || next == blur;
+          expect(hasLayer(), isTranslucent, reason: '$next');
+        }
+      }
+    });
+
+    testWidgets('does not draw anything again if it only moves or fades',
+        (tester) async {
+      int inside = 0, around = 0;
+      const size = Size(60, 40);
+      final content =
+          CustomPaint(painter: _OnPaint(() => inside++), size: size);
+      final neighbor =
+          CustomPaint(painter: _OnPaint(() => around++), size: size);
+      Future<Pixels> show(Style style) => pixelsOf(
+          tester,
+          Row(children: [
+            StyledContainer(style: style, child: content),
+            neighbor
+          ]));
+      for (final MapEntry(key: name, value: style) in moves.entries) {
+        await show(plain);
+        for (final next in [style, plain]) {
+          await show(next);
+          inside = around = 0;
+          for (int i = 1; i < 10; i++) {
+            await tester.pump(const Duration(milliseconds: 10));
+          }
+          expect((inside, around), (1, 1), reason: 'It has a layer for $name');
+          await tester.pump(const Duration(milliseconds: 10));
+          final isGone = next.opacity == 0;
+          expect((inside, around), (isGone ? 1 : 2, 2),
+              reason: 'It does not have one for $name any more');
+          await tester.pump(const Duration(milliseconds: 10));
+          expect(around, 2);
+        }
+      }
+
+      // Everything else is only about the box itself.
+      for (final color in [red, yellow]) {
+        await show(plain.copyWith(color: color));
+        inside = around = 0;
         for (int i = 1; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 10));
-          // Something around it that cuts it off has to know this, even if the
-          // layer hardly changes anything yet.
-          expect(hasLayer(), isTrue, reason: '$next, frame $i');
         }
+        expect((inside, around), (9, 1));
         await tester.pump(const Duration(milliseconds: 10));
-        expect(hasLayer(), next == style);
+        expect(around, 2);
       }
-    }
+    });
+
+    testWidgets('keeps the layer while something else moves it',
+        (tester) async {
+      int inside = 0;
+      final song = ValueNotifier(0.0);
+      addTearDown(song.dispose);
+      Widget box(double x, {bool isDragged = false}) => StyledContainer(
+            style: plain.copyWith(offset: Offset(x, 0)),
+            states: {if (isDragged) WidgetState.dragged},
+            animations: [
+              Keyframes(const [Style(), Style(turns: 0.25), Style()],
+                  timeline: StyleTimeline.animation(song))
+            ],
+            child: CustomPaint(painter: _OnPaint(() => inside++)),
+          );
+      Future<void> show(Widget box) async {
+        await tester.pumpWidget(page(box));
+        // It can also stay where it is for a while.
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+
+      bool hasLayer() =>
+          tester.renderObject(find.byType(StyledContainer)).needsCompositing;
+
+      await show(box(0));
+      expect(hasLayer(), isFalse);
+
+      // A finger.
+      await show(box(0, isDragged: true));
+      await show(box(5, isDragged: true));
+      inside = 0;
+      for (final x in [10.0, 25.0, 25.0, -5.0]) {
+        await show(box(x, isDragged: true));
+        expect((hasLayer(), inside), (true, 0), reason: 'dragged to $x');
+      }
+      await show(box(40));
+      expect(hasLayer(), isFalse);
+
+      // A song.
+      song.value = 0.1;
+      await show(box(40));
+      inside = 0;
+      for (final progress in [0.2, 0.5, 0.5, 0.9]) {
+        song.value = progress;
+        await tester.pump(const Duration(milliseconds: 200));
+        expect((hasLayer(), inside), (true, 0), reason: 'at $progress');
+      }
+      song.value = 1;
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(hasLayer(), isFalse);
+    });
+
+    testWidgets('looks the same as without a layer', (tester) async {
+      Widget box(Style style) => StyledContainer(
+          style: style,
+          child: const Text('Hello', style: TextStyle(color: red)));
+      final looks = <(Style, Pixels)>[];
+      for (final style in moves.values) {
+        await tester.pumpWidget(const SizedBox());
+        await pixelsOf(tester, box(plain));
+        await pixelsOf(tester, box(style));
+        for (int i = 1; i <= 10; i++) {
+          await tester.pump(const Duration(milliseconds: 10));
+          looks
+              .add((Style.lerp(plain, style, i / 10), await pixelsNow(tester)));
+        }
+      }
+      for (final (style, look) in looks) {
+        await tester.pumpWidget(const SizedBox());
+        final still = await pixelsOf(tester, box(style));
+        expect(look.differenceTo(still).$2, lessThanOrEqualTo(2),
+            reason: '$style');
+      }
+    });
+
+    testWidgets('looks the same in what draws its children in its own way',
+        (tester) async {
+      final parents = <String, Widget Function(Widget box)>{
+        // This one draws the item in the middle twice, but a layer can only be
+        // in one place.
+        'a wheel with a magnifier': (box) => ListWheelScrollView(
+            itemExtent: 40,
+            useMagnifier: true,
+            magnification: 1.4,
+            children: [box]),
+        'a wheel that fades the others': (box) => ListWheelScrollView(
+            itemExtent: 40,
+            overAndUnderCenterOpacity: 0.5,
+            children: [const SizedBox(), box]),
+        // A canvas can't fade a layer.
+        'a text that fades out': (box) => Text.rich(
+            TextSpan(children: [
+              const TextSpan(text: 'Ab '),
+              WidgetSpan(child: box),
+              const TextSpan(text: ' and more words'),
+            ]),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.fade,
+            style: const TextStyle(fontSize: 14, color: red)),
+      };
+      for (final MapEntry(key: name, value: parent) in parents.entries) {
+        for (final style in [
+          moves['an offset']!,
+          moves['an opacity']!,
+          plain.copyWith(color: red),
+        ]) {
+          Widget build(Style style) => parent(StyledContainer(style: style));
+          await tester.pumpWidget(const SizedBox());
+          await pixelsOf(tester, build(plain));
+          await pixelsOf(tester, build(style));
+          await tester.pump(const Duration(milliseconds: 50));
+          final look = await pixelsNow(tester);
+          await tester.pumpWidget(const SizedBox());
+          final still =
+              await pixelsOf(tester, build(Style.lerp(plain, style, 0.5)));
+          expect(look.differenceTo(still).$2, lessThanOrEqualTo(2),
+              reason: '$name, $style');
+        }
+      }
+    });
+
+    testWidgets('has no layer if many others are drawn again', (tester) async {
+      Future<int> layers(int count, Style style) async {
+        Widget boxes(Style style) => Directionality(
+            textDirection: TextDirection.ltr,
+            child: Wrap(children: [
+              for (int i = 0; i < count; i++) StyledContainer(style: style)
+            ]));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(boxes(plain));
+        await tester.pumpWidget(boxes(style));
+        for (int i = 0; i < 3; i++) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        return tester
+            .renderObjectList(find.byType(StyledContainer))
+            .where((box) => box.needsCompositing)
+            .length;
+      }
+
+      final red = plain.copyWith(color: const Color(0xFFCC2200));
+      expect(await layers(1, red), 1);
+      expect(await layers(5, red), 5);
+      expect(await layers(50, red), lessThan(10));
+      expect(await layers(1, red), 1);
+      // If nothing is drawn again, it is always worth it.
+      expect(await layers(50, moves['an offset']!), 50);
+    });
+
+    testWidgets('can appear and disappear at once', (tester) async {
+      final song = ValueNotifier(0.0);
+      addTearDown(song.dispose);
+      for (final blur in [0.0, 3.0]) {
+        Widget box() => StyledContainer(
+              key: UniqueKey(),
+              style: Style(
+                  width: 60, height: 40, color: glass, backdropBlur: blur),
+              animations: [
+                Keyframes(
+                  const [
+                    Style(opacity: 0, offset: Offset(-20, 0)),
+                    Style(opacity: 0),
+                    Style(),
+                    Style(offset: Offset(20, 0)),
+                  ],
+                  timeline: StyleTimeline.animation(song),
+                )
+              ],
+            );
+        const progress = [
+          0.1, 0.3, 0.7, 0.9, 0.2, 0.9, 0.5, 0.6, 0.8, 0.5, 0.1, 1.0, 0.0, //
+          0.9, 0.4, 0.2, 0.7,
+        ];
+        final references = <Pixels>[];
+        for (final value in progress) {
+          song.value = value;
+          references.add(await pixelsOf(tester, box()));
+        }
+        song.value = 0.4;
+        await pixelsOf(tester, box());
+        for (int i = 0; i < progress.length; i++) {
+          song.value = progress[i];
+          expect(tester.binding.hasScheduledFrame, isTrue);
+          await tester.pump();
+          final now = await pixelsNow(tester);
+          expect(now.differenceTo(references[i]).$2, lessThanOrEqualTo(2),
+              reason: 'at ${progress[i]}, step $i, with a blur of $blur');
+        }
+      }
+    });
   });
 
   testWidgets('If it only fades, it does not draw its content again',

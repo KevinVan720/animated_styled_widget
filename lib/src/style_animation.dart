@@ -8,6 +8,7 @@ import 'package:animated_styled_widget/src/style.dart';
 import 'package:animated_styled_widget/src/style_motion.dart';
 import 'package:animated_styled_widget/src/style_property.dart';
 import 'package:animated_styled_widget/src/style_speed.dart';
+import 'package:animated_styled_widget/src/style_way.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -92,9 +93,11 @@ class StyleAnimation extends ChangeNotifier {
     if (text == _textAround && iconColor == _iconColorAround) return;
     _textAround = text;
     _iconColorAround = iconColor;
+    _letter = null;
     if (!_isMoving) return;
     _begin = _complete(_from, _to);
     _end = _complete(_to, _from);
+    _way = null;
   }
 
   MotionLevel _level = MotionLevel.full;
@@ -143,8 +146,13 @@ class StyleAnimation extends ChangeNotifier {
   late final _move = Course(clock, 1);
   bool get _isMoving => _move.isRunning;
 
+  /// From [_begin] to [_end], with the [_speed]. Null if one of them has
+  /// changed.
+  StyleWay? _way;
+
   Style get _own => _isMoving
-      ? _begin.onTheWayTo(_end, _move.value, speed: _speed, push: _moment.push)
+      ? (_way ??= StyleWay(_begin, _end, speed: _speed))
+          .at(_move.value, push: _moment.push)
       : _to;
 
   /// The spring that moves the box, if it is one.
@@ -185,7 +193,19 @@ class StyleAnimation extends ChangeNotifier {
 
   /// About how much space a letter in the box needs at the moment.
   Size get letter {
-    final text = _textAround.merge(now.textStyle);
+    final own = now.textStyle;
+    if (!identical(own, _letterStyle)) {
+      _letterStyle = own;
+      _letter = null;
+    }
+    return _letter ??= _measureLetter(own);
+  }
+
+  Size? _letter;
+  TextStyle? _letterStyle;
+
+  Size _measureLetter(TextStyle? own) {
+    final text = _textAround.merge(own);
     final size = text.fontSize ?? 14;
     // About every sixth one is a space.
     final spacing = (text.letterSpacing ?? 0) + (text.wordSpacing ?? 0) / 6;
@@ -352,6 +372,7 @@ class StyleAnimation extends ChangeNotifier {
       }
       if (_isMoving) {
         _end = next.withText(_end.textStyle).withIconColor(_end.ownIconColor);
+        _way = null;
       }
       refresh();
     } else if (_isMoving &&
@@ -372,6 +393,7 @@ class StyleAnimation extends ChangeNotifier {
       _from = way.after(_from, 1);
       _begin = way.after(_begin, 1);
       _end = _end.withFingerOf(next);
+      _way = null;
     }
     _to = _to.withFingerOf(next);
   }
@@ -425,6 +447,7 @@ class StyleAnimation extends ChangeNotifier {
     }
     _startSpeed = speed * _kept;
     _speed = isBack ? StyleSpeed.none : _startSpeed;
+    _way = null;
     _moment = _measure();
     refresh();
   }
@@ -544,6 +567,13 @@ class StyleAnimation extends ChangeNotifier {
   /// Whether anything is still on its way, and will get there.
   bool get isBusy =>
       _isMoving || _change.isRunning || players.any((player) => player.isBusy);
+
+  /// Whether the box probably looks different again soon, whatever the reason
+  /// is.
+  bool get isUnderway =>
+      clock.isRunning ||
+      _finger != null ||
+      players.any((player) => player.isFollowing);
 
   /// Whether something has moved, and nobody has been told yet that this is
   /// over.

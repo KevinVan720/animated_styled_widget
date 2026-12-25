@@ -7,8 +7,10 @@ import 'package:animated_styled_widget/src/hoverable_box.dart';
 import 'package:animated_styled_widget/src/render_smooth_box.dart';
 import 'package:animated_styled_widget/src/style.dart';
 import 'package:animated_styled_widget/src/style_property.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' show WidgetState;
 
 /// Draws a box while its style moves, and notices what a pointer does with it.
@@ -26,6 +28,7 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
     required this.onChange,
     required this.onTap,
     required this.onClose,
+    required this.onMove,
   })  : _configuration = configuration,
         _isHidden = isHidden,
         _getScrolled = scrolled;
@@ -39,6 +42,9 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
 
   /// Called when [closes] is something else than before.
   final ValueChanged<bool> onClose;
+
+  /// Called when the content isn't where it was before.
+  final VoidCallback onMove;
 
   /// Whether any of that makes a difference.
   bool isSensitive;
@@ -63,24 +69,62 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
   void update() {
     final old = style;
     super.update();
-    final layer = _opacityLayer.layer;
-    if (layer != null &&
-        _isTranslucent &&
-        _blur == 0 &&
-        style.painter == null &&
-        style.looksLike(old, except: StyleProperty.opacity)) {
-      // If the box only fades, nothing has to be drawn again.
-      layer.alpha = _alpha;
-    } else if (!style.looksLike(old) || animation.isUnknown != _wasUnknown) {
-      markNeedsPaint();
-      // A screen reader has to know where the content is now.
-      if (!_areaProperties.every((property) => property.isSame(style, old))) {
-        markNeedsSemanticsUpdate();
-      }
-    }
-    _wasUnknown = animation.isUnknown;
+    _updateDrawing(old);
     _updateLayers();
     _checkReaders();
+  }
+
+  /// Makes sure that everything is drawn again that isn't right any more, and
+  /// nothing else. The box had the [old] style until now.
+  void _updateDrawing(Style old) {
+    final style = this.style, isUnknown = animation.isUnknown;
+    final isRedrawn = isUnknown != _wasUnknown || !style.isDrawnLike(old);
+    final isMoved = !style.isMovedLike(old);
+    _wasUnknown = isUnknown;
+    if (isRedrawn) _countRedrawn();
+    final hasLayer = animation.isUnderway &&
+        (_hasLayer ||
+            (isRedrawn ? _areFewRedrawn && style.isPlacedLike(old) : isMoved) &&
+                _canHaveLayer);
+    if (hasLayer != _hasLayer) {
+      _hasLayer = hasLayer;
+      markNeedsCompositingBitsUpdate();
+      markNeedsPaint();
+    } else if (isRedrawn || isMoved && !(hasLayer && _canStay)) {
+      markNeedsPaint();
+    } else if (isMoved) {
+      markNeedsCompositedLayerUpdate();
+    }
+    // A screen reader has to know where the content is now.
+    if (_areaProperties.any((property) => !property.isSame(style, old))) {
+      markNeedsSemanticsUpdate();
+      didMove();
+    }
+  }
+
+  @override
+  void didMove() => onMove();
+
+  /// Whether so few boxes are drawn again that it is worth it to spare what is
+  /// around them.
+  ///
+  /// Many boxes often are most of what there is. Then it takes longer to have a
+  /// layer for each of them than to draw everything again.
+  static bool get _areFewRedrawn => max(_redrawn, _redrawnBefore) <= 8;
+
+  // How many it are in this frame until now, and how many it were in the last
+  // one that had some.
+  static int _redrawn = 0, _redrawnBefore = 0;
+  static Duration _frame = Duration.zero;
+
+  static void _countRedrawn() {
+    final frame = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    if (frame != _frame) {
+      _frame = frame;
+      _redrawnBefore = _redrawn;
+      _redrawn = 0;
+    }
+    _redrawn++;
   }
 
   /// All that can put the content at another place on the screen, or cut it
@@ -90,6 +134,46 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
     StyleProperty.scale, StyleProperty.turns, StyleProperty.transformAlignment,
     StyleProperty.clipBehavior, StyleProperty.cut,
   ];
+
+  /// Whether the box has a layer of its own, because it is on its way.
+  ///
+  /// Then nothing around it has to be drawn again in each frame. If it only
+  /// moves or fades, even the box itself doesn't have to.
+  bool _hasLayer = false;
+
+  /// Whether everything around the box can deal with such a layer.
+  ///
+  /// A wheel can draw a child twice, but a layer can only be in one place. And a
+  /// text cuts off or fades what is in it with its canvas, which does nothing to
+  /// a layer.
+  bool get _canHaveLayer {
+    for (RenderObject? node = parent; node != null; node = node.parent) {
+      if (node is RenderListWheelViewport || node is RenderParagraph) {
+        return false;
+      }
+      if (node.isRepaintBoundary) break;
+    }
+    return true;
+  }
+
+  /// Whether the last drawing is still right, except for where its layer is and
+  /// how much there is to see of it.
+  bool get _canStay =>
+      _blur == _drawnBlur &&
+      (_opacity > 0) == _wasDrawn &&
+      (!_isTranslucent || _opacityLayer.layer != null);
+  bool _wasDrawn = false;
+  double _drawnBlur = 0;
+
+  @override
+  bool get isRepaintBoundary => _hasLayer;
+
+  @override
+  TransformLayer updateCompositedLayer(
+      {required covariant TransformLayer? oldLayer}) {
+    _opacityLayer.layer?.alpha = _alpha;
+    return (oldLayer ?? TransformLayer())..transform = _transform;
+  }
 
   @override
   void performLayout() {
@@ -115,7 +199,7 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
   /// is over after one frame.
   double get _opacity => animation.isUnknown
       ? 0
-      : (style.opacity ?? 1).clamp(0.0, 1.0) * visibility;
+      : clampDouble(style.opacity ?? 1, 0, 1) * visibility;
   bool _wasUnknown = false;
 
   /// The blur appears and disappears together with the box.
@@ -177,14 +261,20 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     if (!animation.isUnknown) animation.isNew = false;
-    if (_opacity == 0 || geometry.hasClosedBox) return _removeLayers();
+    _wasDrawn = _opacity > 0;
+    _drawnBlur = _blur;
+    if (!_wasDrawn || geometry.hasClosedBox) return _removeLayers();
     _drawing.update(
       style: style,
       size: geometry.box.size,
       textDirection: () => textDirection,
       configuration: _configuration,
     );
-    if ((style.scale ?? 1) == 1 && (style.turns ?? 0) == 0) {
+    if (_hasLayer) {
+      // The layer is already where the box is.
+      _transformLayer.layer = null;
+      _paintBlur(context, offset);
+    } else if ((style.scale ?? 1) == 1 && (style.turns ?? 0) == 0) {
       _transformLayer.layer = null;
       _paintBlur(context, offset + _offset);
     } else {

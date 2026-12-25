@@ -35,18 +35,23 @@ class BoxDrawing implements StyledBox {
     ImageConfiguration? configuration,
   }) {
     if (style != null) {
-      if (style.shape != _style.shape) _path = null;
+      if (style.shape != _style.shape) _forgetOutline();
       _style = style;
     }
     if (size != null && size != _size) {
       _size = size;
-      _path = null;
+      _forgetOutline();
     }
     if (textDirection != null && textDirection() != _textDirection) {
       _textDirection = textDirection();
-      _path = null;
+      _forgetOutline();
     }
     _configuration = configuration ?? _configuration;
+  }
+
+  void _forgetOutline() {
+    _path = null;
+    _insides.clear();
   }
 
   /// Draws everything that is behind the content.
@@ -106,8 +111,8 @@ class BoxDrawing implements StyledBox {
       canvas
         ..save()
         ..clipPath(path);
-      for (final shadow in shadows) {
-        _paintInsetShadow(canvas, shadow);
+      for (final (index, shadow) in shadows.indexed) {
+        _paintInsetShadow(canvas, shadow, index);
       }
       canvas.restore();
     }
@@ -162,14 +167,30 @@ class BoxDrawing implements StyledBox {
   BoxPainter? _picture;
   Decoration? _pictureFill;
 
-  void _paintInsetShadow(Canvas canvas, BoxShadow shadow) {
+  /// What each of the inner shadows covers. This takes long, so it is only done
+  /// again if the outline or the shadow itself moves.
+  final _insides = <int, (BoxShadow shadow, Path path)>{};
+
+  void _paintInsetShadow(Canvas canvas, BoxShadow shadow, int index) {
     // What the shadow leaves free. A large one leaves nothing.
     final rect = _rect.deflate(shadow.spreadRadius);
-    final hole = rect.isEmpty ? Path() : _pathIn(rect).shift(shadow.offset);
-    final frame = Path()
-      ..addRect(_rect.inflate(2 * shadow.blurRadius + shadow.offset.distance));
-    canvas.drawPath(_difference(frame, hole),
-        _paintOf(shadow, rect.isEmpty ? _rect : rect));
+    var path = switch (_insides[index]) {
+      (final last, final path)
+          when last.offset == shadow.offset &&
+              last.spreadRadius == shadow.spreadRadius &&
+              last.blurRadius == shadow.blurRadius =>
+        path,
+      _ => null,
+    };
+    if (path == null) {
+      final hole = rect.isEmpty ? Path() : _pathIn(rect).shift(shadow.offset);
+      final frame = Path()
+        ..addRect(
+            _rect.inflate(2 * shadow.blurRadius + shadow.offset.distance));
+      path = _difference(frame, hole);
+      _insides[index] = (shadow, path);
+    }
+    canvas.drawPath(path, _paintOf(shadow, rect.isEmpty ? _rect : rect));
   }
 
   static Path _difference(Path frame, Path hole) {
@@ -236,14 +257,22 @@ class BoxDrawing implements StyledBox {
   void _paintSide(Canvas canvas, BorderSide? side) {
     if (side?.style == BorderStyle.none) return;
     final shape = _shape;
-    final OutlinedBorder border =
-        shape is OutlinedBorder && _canDraw(shape, side ?? shape.side)
-            ? shape
-            // This draws everything along any shape.
-            : MorphShapeBorder(begin: shape, end: shape, t: 0);
+    final OutlinedBorder border = shape is OutlinedBorder &&
+            _canDraw(shape, side ?? shape.side) &&
+            (side == null || !_knowsOutline(shape, side))
+        ? shape
+        // This draws everything along any shape.
+        : MorphShapeBorder(begin: shape, end: shape, t: 0);
     (side == null ? border : border.copyWith(side: side))
         .paint(canvas, _rect, textDirection: _textDirection);
   }
+
+  /// Whether it is faster to only draw another [side] along the [shape] than to
+  /// give it that side, because it would have to find its outline again.
+  static bool _knowsOutline(ShapeBorder shape, BorderSide side) =>
+      shape is MorphableShapeBorder &&
+      shape is! MorphShapeBorder &&
+      (side is! DynamicBorderSide || side.isWhole);
 
   /// Whether a [shape] draws this [side] in the same way as on the way to
   /// another shape.

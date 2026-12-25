@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:animated_styled_widget/src/style_motion.dart';
-import 'package:animated_styled_widget/src/style_painter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_class_parser/flutter_class_parser.dart';
@@ -9,21 +8,72 @@ import 'package:morphable_shape/morphable_shape.dart';
 
 /// How the values of a property are saved as JSON.
 ///
+/// This only has names for the functions in [saveJson] and [readJson]: an app
+/// contains everything that a constant refers to. So one that never saves or
+/// reads a style doesn't contain any of them.
+enum JsonKind {
+  number,
+  insets,
+  alignment,
+  color,
+  gradient,
+  image,
+  shape,
+  side,
+  shadows,
+  clip,
+  offset,
+  textStyle,
+  textAlign,
+  mouseCursor,
+  motion,
+  painter,
+}
+
+/// The [value] as something that can be encoded as JSON, or null if it can't be
+/// saved.
+Object? saveJson(JsonKind kind, Object value) => switch (kind) {
+      JsonKind.number => saveNumber(value as double),
+      JsonKind.insets => _saveInsets(value as EdgeInsetsGeometry),
+      JsonKind.alignment => (value as AlignmentGeometry).toJson(),
+      JsonKind.color => (value as Color).toJson(),
+      JsonKind.gradient => _saveGradient(value as Gradient),
+      JsonKind.image => _saveImage(value as DecorationImage),
+      JsonKind.shape => _saveShape(value as ShapeBorder),
+      JsonKind.side => _saveSide(value as BorderSide),
+      JsonKind.shadows => _saveShadows(value as List<BoxShadow>),
+      JsonKind.clip => (value as Clip).name,
+      JsonKind.offset => (value as Offset).toJson(),
+      JsonKind.textStyle => _saveText(value as TextStyle),
+      JsonKind.textAlign => (value as TextAlign).name,
+      JsonKind.mouseCursor => _saveCursor(value as MouseCursor),
+      JsonKind.motion => _saveMotion(value as StyleMotion),
+      JsonKind.painter => leaveOut('the painter', value),
+    };
+
+/// The value that was [saved], or null if it isn't one.
+///
 /// What can't be read counts as missing, so that one mistake doesn't keep the
 /// rest of a style from loading.
-class JsonType<T extends Object> {
-  const JsonType(this._save, this._read);
-
-  final Object? Function(T value) _save;
-  final T? Function(Object saved) _read;
-
-  /// The value as something that can be encoded as JSON, or null if it can't be
-  /// saved.
-  Object? save(Object value) => _save(value as T);
-
-  /// The value that was saved, or null if it isn't one.
-  T? read(Object saved) => _read(saved);
-}
+Object? readJson(JsonKind kind, Object saved) => switch (kind) {
+      JsonKind.number => readNumber(saved),
+      JsonKind.insets => _readInsets(saved),
+      JsonKind.alignment =>
+        saved is String ? parseAlignmentGeometry(saved) : null,
+      JsonKind.color => saved is String ? parseColor(saved) : null,
+      JsonKind.gradient => saved is Map ? parseGradient(saved) : null,
+      JsonKind.image => saved is Map ? parseDecorationImage(saved) : null,
+      JsonKind.shape => _readShape(saved),
+      JsonKind.side => _readSide(saved),
+      JsonKind.shadows => _readShadows(saved),
+      JsonKind.clip => saved is String ? parseClip(saved) : null,
+      JsonKind.offset => saved is Map ? parseOffset(saved) : null,
+      JsonKind.textStyle => _readText(saved),
+      JsonKind.textAlign => saved is String ? parseTextAlign(saved) : null,
+      JsonKind.mouseCursor => _readCursor(saved),
+      JsonKind.motion => _readMotion(saved),
+      JsonKind.painter => null,
+    };
 
 /// Tells whoever writes the app what is missing in a saved style or in saved
 /// keyframes, once.
@@ -39,30 +89,10 @@ Null leaveOut(String what, [Object? value]) {
 
 final _leftOut = <String>{};
 
-const numberJson = JsonType<double>(_saveNumber, _readNumber);
-const insetsJson = JsonType<EdgeInsetsGeometry>(_saveInsets, _readInsets);
-const alignmentJson =
-    JsonType<AlignmentGeometry>(_saveAlignment, _readAlignment);
-const colorJson = JsonType<Color>(_saveColor, _readColor);
-const gradientJson = JsonType<Gradient>(_saveGradient, _readGradient);
-const imageJson = JsonType<DecorationImage>(_saveImage, _readImage);
-const shapeJson = JsonType<ShapeBorder>(_saveShape, _readShape);
-const sideJson = JsonType<BorderSide>(_saveSide, _readSide);
-const shadowsJson = JsonType<List<BoxShadow>>(_saveShadows, _readShadows);
-const clipJson = JsonType<Clip>(_saveClip, _readClip);
-const offsetJson = JsonType<Offset>(_saveOffset, _readOffset);
-const textStyleJson = JsonType<TextStyle>(_saveText, _readText);
-const textAlignJson = JsonType<TextAlign>(_saveTextAlign, _readTextAlign);
-const mouseCursorJson = JsonType<MouseCursor>(_saveCursor, _readCursor);
-const motionJson = JsonType<StyleMotion>(_saveMotion, _readMotion);
-const curveJson = JsonType<Curve>(_saveCurve, _readCurve);
-const durationJson = JsonType<Duration>(_saveDuration, _readDuration);
-const painterJson = JsonType<StylePainter>(_savePainter, _readPainter);
-
 /// JSON has no infinity, so it is saved as text.
-Object _saveNumber(double value) => value.isFinite ? value : '$value';
+Object saveNumber(double value) => value.isFinite ? value : '$value';
 
-double? _readNumber(Object saved) => switch (saved) {
+double? readNumber(Object saved) => switch (saved) {
       num() => saved.toDouble(),
       String() => double.tryParse(saved),
       _ => null,
@@ -82,21 +112,12 @@ Object? _saveInsets(EdgeInsetsGeometry insets) => switch (insets) {
 
 EdgeInsetsGeometry? _readInsets(Object saved) {
   if (saved is! Map) return null;
-  double side(String name) => _readNumber((saved[name] as Object?) ?? 0) ?? 0;
+  double side(String name) => readNumber((saved[name] as Object?) ?? 0) ?? 0;
   return saved.containsKey('start') || saved.containsKey('end')
       ? EdgeInsetsDirectional.fromSTEB(
           side('start'), side('top'), side('end'), side('bottom'))
       : parseEdgeInsets(saved);
 }
-
-Object _saveAlignment(AlignmentGeometry alignment) => alignment.toJson();
-
-AlignmentGeometry? _readAlignment(Object saved) =>
-    saved is String ? parseAlignmentGeometry(saved) : null;
-
-Object _saveColor(Color color) => color.toJson();
-
-Color? _readColor(Object saved) => saved is String ? parseColor(saved) : null;
 
 Object? _saveGradient(Gradient gradient) => switch (gradient.runtimeType) {
       const (LinearGradient) ||
@@ -106,15 +127,9 @@ Object? _saveGradient(Gradient gradient) => switch (gradient.runtimeType) {
       _ => leaveOut('the gradient', gradient),
     };
 
-Gradient? _readGradient(Object saved) =>
-    saved is Map ? parseGradient(saved) : null;
-
 Object? _saveImage(DecorationImage image) => image.image.toJson().isEmpty
     ? leaveOut('the image', image.image)
     : image.toJson();
-
-DecorationImage? _readImage(Object saved) =>
-    saved is Map ? parseDecorationImage(saved) : null;
 
 Object? _saveShape(ShapeBorder shape) => switch (shape) {
       // This is only on the way from one shape to another one.
@@ -178,7 +193,7 @@ ShapeBorder? _readShape(Object saved) {
       (corners is Map ? parseBorderRadiusGeometry(corners) : null) ??
       BorderRadius.zero;
   double number(String name, double standard) =>
-      _readNumber((saved[name] as Object?) ?? standard) ?? standard;
+      readNumber((saved[name] as Object?) ?? standard) ?? standard;
   return switch (type) {
     'RoundedRectangleBorder' =>
       RoundedRectangleBorder(side: side, borderRadius: radius()),
@@ -205,8 +220,8 @@ ShapeBorder? _readShape(Object saved) {
 
 LinearBorderEdge? _readEdge(Object? saved) => saved is Map
     ? LinearBorderEdge(
-        size: (_readNumber((saved['size'] as Object?) ?? 1) ?? 1).clamp(0, 1),
-        alignment: _readNumber((saved['alignment'] as Object?) ?? 0) ?? 0)
+        size: (readNumber((saved['size'] as Object?) ?? 1) ?? 1).clamp(0, 1),
+        alignment: readNumber((saved['alignment'] as Object?) ?? 0) ?? 0)
     : null;
 
 StarBorder _readStar(BorderSide side, double Function(String, double) number) {
@@ -253,14 +268,6 @@ List<BoxShadow>? _readShadows(Object saved) => saved is List
       ]
     : null;
 
-Object _saveClip(Clip clip) => clip.name;
-
-Clip? _readClip(Object saved) => saved is String ? parseClip(saved) : null;
-
-Object _saveOffset(Offset offset) => offset.toJson();
-
-Offset? _readOffset(Object saved) => saved is Map ? parseOffset(saved) : null;
-
 Object _saveText(TextStyle style) {
   if (style.foreground != null) leaveOut('the foreground of the textStyle');
   if (style.background != null) leaveOut('the background of the textStyle');
@@ -299,11 +306,6 @@ TextStyle? _readText(Object saved) {
   );
 }
 
-Object _saveTextAlign(TextAlign align) => align.name;
-
-TextAlign? _readTextAlign(Object saved) =>
-    saved is String ? parseTextAlign(saved) : null;
-
 Object? _saveCursor(MouseCursor cursor) => switch (cursor) {
       MouseCursor.defer => 'defer',
       MouseCursor.uncontrolled => 'uncontrolled',
@@ -321,23 +323,23 @@ MouseCursor? _readCursor(Object saved) => switch (saved) {
 Object _saveMotion(StyleMotion motion) => switch (motion) {
       SpringMotion(:final duration, :final bounce) => {
           'type': 'spring',
-          'duration': _saveDuration(duration),
+          'duration': saveDuration(duration),
           'bounce': bounce,
         },
       CurveMotion(:final duration, :final curve) => {
           'type': 'curve',
-          'duration': _saveDuration(duration),
-          if (_saveCurve(curve) case final saved?) 'curve': saved,
+          'duration': saveDuration(duration),
+          if (saveCurve(curve) case final saved?) 'curve': saved,
         },
     };
 
-Object? _saveCurve(Curve curve) => switch (curve.toJson()) {
+Object? saveCurve(Curve curve) => switch (curve.toJson()) {
       final name when name.isNotEmpty => name,
       _ when curve is Cubic => [curve.a, curve.b, curve.c, curve.d],
       _ => leaveOut('the curve', curve),
     };
 
-Curve? _readCurve(Object saved) => switch (saved) {
+Curve? readCurve(Object saved) => switch (saved) {
       String() => parseCurve(saved),
       [final num a, final num b, final num c, final num d] =>
         Cubic(a.toDouble(), b.toDouble(), c.toDouble(), d.toDouble()),
@@ -345,13 +347,13 @@ Curve? _readCurve(Object saved) => switch (saved) {
     };
 
 /// Durations are saved in milliseconds.
-num _saveDuration(Duration duration) {
+num saveDuration(Duration duration) {
   final Duration(:inMicroseconds, :inMilliseconds) = duration;
   return inMicroseconds % 1000 == 0 ? inMilliseconds : inMicroseconds / 1000;
 }
 
-Duration? _readDuration(Object saved) {
-  final milliseconds = _readNumber(saved);
+Duration? readDuration(Object saved) {
+  final milliseconds = readNumber(saved);
   return milliseconds == null || !milliseconds.isFinite
       ? null
       : Duration(microseconds: (max(0, milliseconds) * 1000).round());
@@ -359,24 +361,20 @@ Duration? _readDuration(Object saved) {
 
 StyleMotion? _readMotion(Object saved) {
   if (saved is! Map) return null;
-  final duration = _readDuration((saved['duration'] as Object?) ?? '');
+  final duration = readDuration((saved['duration'] as Object?) ?? '');
   switch (saved['type']) {
     case 'spring':
-      final bounce = _readNumber((saved['bounce'] as Object?) ?? 0) ?? 0;
+      final bounce = readNumber((saved['bounce'] as Object?) ?? 0) ?? 0;
       return SpringMotion(
           duration: duration ?? const SpringMotion().duration,
           bounce: bounce.clamp(0.0, 0.99));
     case 'curve' when duration != null:
       return CurveMotion(duration,
-          _readCurve((saved['curve'] as Object?) ?? '') ?? Curves.ease);
+          readCurve((saved['curve'] as Object?) ?? '') ?? Curves.ease);
     default:
       return null;
   }
 }
-
-Object? _savePainter(StylePainter painter) => leaveOut('the painter', painter);
-
-StylePainter? _readPainter(Object saved) => null;
 
 /// Turns a style that was saved with version 0.5 into one of today. A newer one
 /// stays as it is.
@@ -459,7 +457,7 @@ Map<String, dynamic> _upgradeTransform(List<dynamic> operations) {
   return {
     if (scale != 1) 'scale': scale,
     if (angle != 0) 'turns': angle / (2 * pi),
-    if (offset != Offset.zero) 'offset': _saveOffset(offset),
+    if (offset != Offset.zero) 'offset': offset.toJson(),
   };
 }
 

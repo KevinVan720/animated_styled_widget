@@ -16,54 +16,56 @@ import 'package:morphable_shape/morphable_shape.dart';
 /// So everything that a style can do works for all of its properties, and the
 /// compiler notices if a new one is missing somewhere.
 enum StyleProperty<T extends Object> {
-  width<double>(_width, _lerpSize, json: numberJson, bounces: true),
-  height<double>(_height, _lerpSize, json: numberJson, bounces: true),
-  minWidth<double>(_minWidth, _lerpSize, json: numberJson),
-  maxWidth<double>(_maxWidth, _lerpSize, json: numberJson),
-  minHeight<double>(_minHeight, _lerpSize, json: numberJson),
-  maxHeight<double>(_maxHeight, _lerpSize, json: numberJson),
+  width<double>(_width, _lerpSize, json: JsonKind.number, bounces: true),
+  height<double>(_height, _lerpSize, json: JsonKind.number, bounces: true),
+  minWidth<double>(_minWidth, _lerpSize, json: JsonKind.number),
+  maxWidth<double>(_maxWidth, _lerpSize, json: JsonKind.number),
+  minHeight<double>(_minHeight, _lerpSize, json: JsonKind.number),
+  maxHeight<double>(_maxHeight, _lerpSize, json: JsonKind.number),
   margin<EdgeInsetsGeometry>(_margin, EdgeInsetsGeometry.lerp,
-      unset: EdgeInsets.zero, json: insetsJson),
+      unset: EdgeInsets.zero, json: JsonKind.insets),
   padding<EdgeInsetsGeometry>(_padding, EdgeInsetsGeometry.lerp,
-      unset: EdgeInsets.zero, json: insetsJson),
+      unset: EdgeInsets.zero, json: JsonKind.insets),
   selfAlignment<AlignmentGeometry>(_selfAlignment, _lerpAlignment,
-      json: alignmentJson, bounces: true),
+      json: JsonKind.alignment, bounces: true),
   childAlignment<AlignmentGeometry>(_childAlignment, _lerpAlignment,
-      json: alignmentJson, bounces: true),
-  color<Color>(_color, _lerpColor, json: colorJson),
-  gradient<Gradient>(_gradient, Gradient.lerp, json: gradientJson),
-  image<DecorationImage>(_image, DecorationImage.lerp, json: imageJson),
-  overlayColor<Color>(_overlayColor, _lerpColor, json: colorJson),
-  shape<ShapeBorder>(_shape, null, json: shapeJson),
-  side<BorderSide>(_side, null, json: sideJson),
+      json: JsonKind.alignment, bounces: true),
+  color<Color>(_color, _lerpColor, json: JsonKind.color),
+  gradient<Gradient>(_gradient, Gradient.lerp, json: JsonKind.gradient),
+  image<DecorationImage>(_image, DecorationImage.lerp, json: JsonKind.image),
+  overlayColor<Color>(_overlayColor, _lerpColor, json: JsonKind.color),
+  shape<ShapeBorder>(_shape, null, json: JsonKind.shape),
+  side<BorderSide>(_side, null, json: JsonKind.side),
   shadows<List<BoxShadow>>(_shadows, _lerpShadows,
-      unset: [], json: shadowsJson),
+      unset: [], json: JsonKind.shadows),
   insetShadows<List<BoxShadow>>(_insetShadows, _lerpShadows,
-      unset: [], json: shadowsJson),
+      unset: [], json: JsonKind.shadows),
   outline<BorderSide>(_outline, _lerpSides,
-      unset: BorderSide.none, json: sideJson),
-  clipBehavior<Clip>(_clipBehavior, _lerpClip, json: clipJson),
-  opacity<double>(_opacity, lerpDouble, unset: 1.0, json: numberJson),
-  backdropBlur<double>(_backdropBlur, lerpDouble, unset: 0.0, json: numberJson),
+      unset: BorderSide.none, json: JsonKind.side),
+  clipBehavior<Clip>(_clipBehavior, _lerpClip, json: JsonKind.clip),
+  opacity<double>(_opacity, lerpDouble, unset: 1.0, json: JsonKind.number),
+  backdropBlur<double>(_backdropBlur, lerpDouble,
+      unset: 0.0, json: JsonKind.number),
   offset<Offset>(_offset, Offset.lerp,
-      unset: Offset.zero, json: offsetJson, bounces: true),
+      unset: Offset.zero, json: JsonKind.offset, bounces: true),
   offsetFraction<Offset>(_offsetFraction, Offset.lerp,
-      unset: Offset.zero, json: offsetJson, bounces: true),
+      unset: Offset.zero, json: JsonKind.offset, bounces: true),
   scale<double>(_scale, lerpDouble,
-      unset: 1.0, json: numberJson, bounces: true),
+      unset: 1.0, json: JsonKind.number, bounces: true),
   turns<double>(_turns, lerpDouble,
-      unset: 0.0, json: numberJson, bounces: true),
+      unset: 0.0, json: JsonKind.number, bounces: true),
   transformAlignment<AlignmentGeometry>(
       _transformAlignment, AlignmentGeometry.lerp,
-      unset: Alignment.center, json: alignmentJson),
+      unset: Alignment.center, json: JsonKind.alignment),
   textStyle<TextStyle>(_textStyle, _lerpText,
-      unset: TextStyle(), json: textStyleJson),
-  textAlign<TextAlign>(_textAlign, _switch, json: textAlignJson),
+      unset: TextStyle(), json: JsonKind.textStyle),
+  textAlign<TextAlign>(_textAlign, _switch, json: JsonKind.textAlign),
   mouseCursor<MouseCursor>(_mouseCursor, _takeNext,
-      json: mouseCursorJson, isVisible: false),
-  motion<StyleMotion>(_motion, _takeNext, json: motionJson, isVisible: false),
+      json: JsonKind.mouseCursor, isVisible: false),
+  motion<StyleMotion>(_motion, _takeNext,
+      json: JsonKind.motion, isVisible: false),
   painter<StylePainter>(_painter, _lerpPainter,
-      unset: StylePainter(), json: painterJson),
+      unset: StylePainter(), json: JsonKind.painter),
 
   /// See [StyleInternals.iconColor].
   iconColor<Color>(_iconColor, _lerpColor),
@@ -96,7 +98,7 @@ enum StyleProperty<T extends Object> {
   final T? unset;
 
   /// How it is saved. Without one, it isn't.
-  final JsonType<T>? json;
+  final JsonKind? json;
 
   /// Whether it can go too far. Sizes and positions can. Colors can't, and a
   /// shape would cross itself.
@@ -118,6 +120,12 @@ enum StyleProperty<T extends Object> {
 
   /// Whether it can put a box or its content at another place in the layout.
   bool get isPlace => isInLayout || this == textStyle;
+
+  /// Whether it only moves or fades the box as a whole, together with its
+  /// content.
+  bool get isOfLayer =>
+      this == opacity ||
+      index >= offset.index && index <= transformAlignment.index;
 
   /// Whether only this package gives it to a style, on the way between two
   /// others.
@@ -144,7 +152,7 @@ enum StyleProperty<T extends Object> {
 
   /// The value on the way from [a] to [b].
   T? lerp(Style a, Style b, double t) {
-    final share = bounces ? t : t.clamp(0.0, 1.0);
+    final share = bounces ? t : clampDouble(t, 0, 1);
     if (this == shape) return _lerpOwnShape(a, b, share) as T?;
     if (this == side) return _lerpOwnSide(a, b, share) as T?;
     if (this == mix) return _lerpFill(a, b, share) as T?;
@@ -158,6 +166,20 @@ enum StyleProperty<T extends Object> {
   /// Whether both styles have the same value.
   bool isSame(Style a, Style b) => _isSame(of(a), of(b));
 
+  /// Whether both come to the same, even if only one of them has a value.
+  bool meansSame(Style a, Style b) => _isSame(of(a) ?? unset, of(b) ?? unset);
+
+  /// Whether it is the same on all of the way from [a] to [b]. Some properties
+  /// also depend on others.
+  bool staysSame(Style a, Style b) =>
+      isSame(a, b) &&
+      switch (this) {
+        shape => !_shapeTakesSide(a, b),
+        mix => _haveOnlyColors(a, b) || mix.of(a) == null && a.fill == b.fill,
+        cut => _cuts(a.clipBehavior) == _cuts(b.clipBehavior),
+        _ => true,
+      };
+
   static bool _isSame(Object? a, Object? b) =>
       a is List && b is List ? listEquals(a, b) : a == b;
 
@@ -169,12 +191,15 @@ enum StyleProperty<T extends Object> {
 
   /// The value as something that can be encoded as JSON.
   Object? save(Style style) {
-    final value = of(style);
-    return value == null ? null : json?.save(value);
+    final value = of(style), kind = json;
+    return value == null || kind == null ? null : saveJson(kind, value);
   }
 
   /// The value that [save] has saved, or null if this isn't one.
-  T? read(Object? saved) => saved == null ? null : json?.read(saved);
+  T? read(Object? saved) {
+    final kind = json;
+    return saved == null || kind == null ? null : readJson(kind, saved) as T?;
+  }
 }
 
 // What a style has. This is faster than to look for the right property in a
@@ -459,6 +484,7 @@ Color? _lerpColor(Color? a, Color? b, double t) {
 }
 
 Decoration? _lerpFill(Style a, Style b, double t) {
+  if (_haveOnlyColors(a, b)) return null;
   final begin = a.fill, end = b.fill;
   // Both can already be the same mix.
   if (begin == end) return StyleProperty.mix.of(a) ?? StyleProperty.mix.of(b);
@@ -466,6 +492,17 @@ Decoration? _lerpFill(Style a, Style b, double t) {
           begin: begin ?? const BoxDecoration(),
           end: end ?? const BoxDecoration())
       .transform(t);
+}
+
+/// Whether the boxes are only filled with colors. Then the color says it all,
+/// also on the way.
+bool _haveOnlyColors(Style a, Style b) {
+  bool hasOnlyColor(Style style) =>
+      style.color != null &&
+      style.gradient == null &&
+      style.image == null &&
+      style.mix == null;
+  return hasOnlyColor(a) && hasOnlyColor(b);
 }
 
 /// A shadow that appears or disappears fades. In [BoxShadow.lerpList] it only

@@ -578,6 +578,12 @@ void main() {
     const text = Text('Hello',
         style: TextStyle(fontSize: 20), textDirection: TextDirection.ltr);
     Size size() => tester.getSize(find.byType(RichText));
+    // Each line has a rectangle of its own.
+    int lines() => tester
+        .renderObject<RenderParagraph>(find.byType(RichText))
+        .getBoxesForSelection(
+            const TextSelection(baseOffset: 0, extentOffset: 5))
+        .length;
     for (final (from, to) in const [
       // As wide as the text, or with a text that finds its own place in it.
       (Style(width: 300), Style()),
@@ -585,18 +591,16 @@ void main() {
         Style(width: 300),
         Style(width: 300, height: 50, childAlignment: Alignment.center)
       ),
+      // It only had two lines before.
       (Style(width: 60), Style()),
     ]) {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(box(from.copyWith(motion: bouncy), child: text));
       await tester.pumpWidget(box(to.copyWith(motion: bouncy), child: text));
-      bool wasWide = false;
       double least = double.infinity;
       for (int i = 0; i < 100; i++) {
         await tester.wait(10);
-        // On its way out of a narrow box, it has to break until it has room.
-        wasWide |= size().width >= 100;
-        if (wasWide) expect(size().height, lessThan(25), reason: 'frame $i');
+        expect(lines(), 1, reason: '$from, frame $i');
         least = min(least, tester.box().geometry.box.width);
       }
       if (to == const Style()) expect(least, lessThan(95));

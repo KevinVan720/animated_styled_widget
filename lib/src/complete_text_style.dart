@@ -53,6 +53,7 @@ double _naturalHeight(TextStyle style) {
 /// Whether letters between texts that look like [around] are the same with both
 /// styles, except for their size.
 bool haveSameFont(TextStyle around, TextStyle? a, TextStyle? b) {
+  if (identical(a, b)) return true;
   (String?, FontWeight, FontStyle) fontOf(TextStyle? own) {
     final TextStyle(:fontFamily, :fontWeight, :fontStyle) = around.merge(own);
     return (

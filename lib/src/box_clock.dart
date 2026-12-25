@@ -19,6 +19,9 @@ class BoxClock {
 
   final _running = <Course>[];
 
+  /// Whether something goes on.
+  bool get isRunning => _running.isNotEmpty;
+
   /// Whether nothing around the box should move, for example because there is
   /// another page in front of it. See [TickerMode].
   bool get isMuted => (_ticker ??= _vsync.createTicker(_tick)).muted;
