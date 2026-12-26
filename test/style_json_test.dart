@@ -321,7 +321,10 @@ void main() {
           ]),
       const Style(
           gradient: RadialGradient(
-              colors: colors, stops: [0.1, 0.4], focalRadius: 0.1)),
+              colors: colors,
+              stops: [0.1, 0.4],
+              focal: Alignment.topLeft,
+              focalRadius: 0.1)),
       const Style(gradient: SweepGradient(colors: colors, startAngle: 1)),
       const Style(
           textStyle: TextStyle(

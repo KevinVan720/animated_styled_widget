@@ -83,7 +83,9 @@ Object? readJson(JsonKind kind, Object json) {
 /// The [saved] value without the numbers in it that nothing can have, such as a
 /// negative width of a border. Flutter would only notice them while it draws.
 Object _withoutMistakes(Object saved, [Object? name]) {
-  const neverNegative = {'width', 'blurRadius', 'fontSize'};
+  const neverNegative = {
+    'width', 'fontSize', 'blurRadius', 'radius', 'focalRadius', //
+  };
   bool isPossible(Object? name, Object? value) {
     // A font can have any name, also "Infinity".
     if ('$name'.startsWith('fontFamily')) return true;
