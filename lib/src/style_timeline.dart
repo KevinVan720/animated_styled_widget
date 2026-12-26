@@ -56,6 +56,9 @@ sealed class StyleTimeline {
 
   /// Follows an [animation] of your own, such as an [AnimationController], the
   /// animation of a route, or a [ValueNotifier].
+  ///
+  /// If it bounces, so do sizes and positions: beyond 0 and 1, they go on in
+  /// the same direction for a moment.
   const factory StyleTimeline.animation(ValueListenable<double> animation) =
       AnimationTimeline;
 

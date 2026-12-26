@@ -415,7 +415,7 @@ void main() {
         (tester) => expectNoJumps(tester, {
               for (final seed in [5, 940, 980, 1509, 1627, 2136, 8343, 8750])
                 seed: Film.any(seed),
-              for (final seed in [560, 5716, 6326, 8126])
+              for (final seed in [560, 5716, 6326, 8126, 31411])
                 'new $seed': Film.any(seed, isRenewed: true),
               for (final (index, film) in known.indexed) 'known $index': film,
               if (axis == Axis.horizontal) 'known wide': knownWide,

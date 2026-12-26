@@ -9,7 +9,7 @@ and press, and animations that follow the time, your scrolling, or anything else
 Version 1 is still a beta, so you have to ask for it:
 
 ```sh
-flutter pub add "animated_styled_widget:^1.0.0-beta.2"
+flutter pub add "animated_styled_widget:^1.0.0-beta.3"
 ```
 
 Do you come from version 0.5? See
@@ -403,9 +403,10 @@ own classes. It needs neither `dimension` nor `provider` nor `simple_animations`
 | `onMouseEnter`, `onMouseExit` | Put a `MouseRegion` around it |
 | A map with a style for each screen size | Choose the style yourself, for example with `MediaQuery.sizeOf(context)` |
 
-`StyledButton`, `StyledSwitch` and the other components are not in this package any
-more. They will come back in a package of their own. Until then, stay on 0.5, or
-use Flutter's with a style as their background, as in [Buttons](#buttons).
+`StyledButton`, `StyledSwitch` and the other components are now in
+[animated_styled_ui](https://pub.dev/packages/animated_styled_ui), which needs
+Flutter 3.47. Until your app has that, stay on 0.5, or use Flutter's with a style as
+their background, as in [Buttons](#buttons).
 
 Styles that were saved by version 0.5 still load, except for what version 1 doesn't
 have. If one of them has a size in percent or in units of the screen,

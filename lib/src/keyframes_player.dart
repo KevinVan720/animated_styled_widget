@@ -98,7 +98,7 @@ class KeyframesPlayer {
   /// Whether something that they follow, like a scroll position, has taken them
   /// somewhere between their first and their last frame.
   bool get isFollowing =>
-      _isOn && _source != null && _progress > 0 && _progress < 1;
+      _isOn && _source != null && _progress != 0 && _progress != 1;
 
   // What they follow.
 
@@ -139,9 +139,14 @@ class KeyframesPlayer {
   /// without telling anybody.
   bool get isBehind => _isOn && !_isTimed && _isElsewhere;
 
-  /// Nobody can be at a place that isn't a number.
-  static double _clean(double progress) =>
-      progress.isNaN ? 0 : progress.clamp(0, 1);
+  /// Nobody can be at a place that isn't a number. Only what [bounces] can go
+  /// too far, and not without an end either.
+  static double _clean(double progress, {bool bounces = false}) =>
+      switch (bounces) {
+        _ when progress.isNaN => 0,
+        true => progress.clamp(-1, 2),
+        false => progress.clamp(0, 1),
+      };
 
   /// How far they are, and whether they do that for the first time.
   (double, bool) get _place => switch (_keyframes.timeline) {
@@ -153,7 +158,11 @@ class KeyframesPlayer {
         _ when _isHeld => (0, false),
         ValueTimeline() => (_clean(_box.amounts.value), false),
         StateTimeline(:final state) => (_clean(_box.amounts.of(state)), false),
-        _ => (_clean(_source?.progress ?? 0), false),
+        final timeline => (
+            _clean(_source?.progress ?? 0,
+                bounces: timeline is AnimationTimeline),
+            false
+          ),
       };
 
   // How they start and stop.

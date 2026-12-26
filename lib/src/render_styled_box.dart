@@ -143,9 +143,9 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
 
   /// Whether everything around the box can deal with such a layer.
   ///
-  /// A wheel can draw a child twice, but a layer can only be in one place. And a
-  /// text cuts off or fades what is in it with its canvas, which does nothing to
-  /// a layer.
+  /// A wheel can draw a child twice, but a layer can only be in one place. And
+  /// a text cuts off or fades what is in it with its canvas, which does nothing
+  /// to a layer.
   bool get _canHaveLayer {
     for (RenderObject? node = parent; node != null; node = node.parent) {
       if (node is RenderListWheelViewport || node is RenderParagraph) {

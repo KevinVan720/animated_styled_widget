@@ -12,6 +12,7 @@ import 'package:morphable_shape/morphable_shape.dart';
 /// contains everything that a constant refers to. So one that never saves or
 /// reads a style doesn't contain any of them.
 enum JsonKind {
+  size,
   number,
   insets,
   alignment,
@@ -33,7 +34,7 @@ enum JsonKind {
 /// The [value] as something that can be encoded as JSON, or null if it can't be
 /// saved.
 Object? saveJson(JsonKind kind, Object value) => switch (kind) {
-      JsonKind.number => saveNumber(value as double),
+      JsonKind.size || JsonKind.number => _saveNumber(value as double),
       JsonKind.insets => _saveInsets(value as EdgeInsetsGeometry),
       JsonKind.alignment => (value as AlignmentGeometry).toJson(),
       JsonKind.color => (value as Color).toJson(),
@@ -51,29 +52,71 @@ Object? saveJson(JsonKind kind, Object value) => switch (kind) {
       JsonKind.painter => leaveOut('the painter', value),
     };
 
-/// The value that was [saved], or null if it isn't one.
+/// The value that was saved as [json], or null if it isn't one.
 ///
 /// What can't be read counts as missing, so that one mistake doesn't keep the
 /// rest of a style from loading.
-Object? readJson(JsonKind kind, Object saved) => switch (kind) {
-      JsonKind.number => readNumber(saved),
-      JsonKind.insets => _readInsets(saved),
-      JsonKind.alignment =>
-        saved is String ? parseAlignmentGeometry(saved) : null,
-      JsonKind.color => saved is String ? parseColor(saved) : null,
-      JsonKind.gradient => saved is Map ? parseGradient(saved) : null,
-      JsonKind.image => saved is Map ? parseDecorationImage(saved) : null,
-      JsonKind.shape => _readShape(saved),
-      JsonKind.side => _readSide(saved),
-      JsonKind.shadows => _readShadows(saved),
-      JsonKind.clip => saved is String ? parseClip(saved) : null,
-      JsonKind.offset => saved is Map ? parseOffset(saved) : null,
-      JsonKind.textStyle => _readText(saved),
-      JsonKind.textAlign => saved is String ? parseTextAlign(saved) : null,
-      JsonKind.mouseCursor => _readCursor(saved),
-      JsonKind.motion => _readMotion(saved),
-      JsonKind.painter => null,
-    };
+Object? readJson(JsonKind kind, Object json) {
+  final saved = _withoutMistakes(json);
+  return switch (kind) {
+    JsonKind.size => _readSize(saved),
+    JsonKind.number => readNumber(saved),
+    JsonKind.insets => _readInsets(saved),
+    JsonKind.alignment =>
+      saved is String ? parseAlignmentGeometry(saved) : null,
+    JsonKind.color => saved is String ? parseColor(saved) : null,
+    JsonKind.gradient => saved is Map ? parseGradient(saved) : null,
+    JsonKind.image => saved is Map ? parseDecorationImage(saved) : null,
+    JsonKind.shape => _readShape(saved),
+    JsonKind.side => _readSide(saved),
+    JsonKind.shadows => _readShadows(saved),
+    JsonKind.clip => saved is String ? parseClip(saved) : null,
+    JsonKind.offset => saved is Map ? parseOffset(saved) : null,
+    JsonKind.textStyle => _readText(saved),
+    JsonKind.textAlign => saved is String ? parseTextAlign(saved) : null,
+    JsonKind.mouseCursor => _readCursor(saved),
+    JsonKind.motion => _readMotion(saved),
+    JsonKind.painter => null,
+  };
+}
+
+/// The [saved] value without the numbers in it that nothing can have, such as a
+/// negative width of a border. Flutter would only notice them while it draws.
+Object _withoutMistakes(Object saved, [Object? name]) {
+  const neverNegative = {'width', 'blurRadius', 'fontSize'};
+  bool isPossible(Object? name, Object? value) {
+    // A font can have any name, also "Infinity".
+    if ('$name'.startsWith('fontFamily')) return true;
+    final number = value is String ? double.tryParse(value) : value;
+    return number is! num ||
+        number.isFinite && (number >= 0 || !neverNegative.contains(name));
+  }
+
+  switch (saved) {
+    case Map():
+      final result = {
+        for (final MapEntry(key: name, :Object? value) in saved.entries)
+          if (value != null && isPossible(name, value))
+            name: _withoutMistakes(value, name),
+      };
+      // The angles of a gradient, of which the second one is larger.
+      if (result case {'startAngle': final start, 'endAngle': final end}
+          when (readNumber(start) ?? 0) >= (readNumber(end) ?? 2 * pi)) {
+        result
+          ..remove('startAngle')
+          ..remove('endAngle');
+      }
+      return result;
+    case List():
+      return [
+        for (final Object? value in saved)
+          if (isPossible(name, value))
+            value == null ? null : _withoutMistakes(value, name),
+      ];
+    default:
+      return saved;
+  }
+}
 
 /// Tells whoever writes the app what is missing in a saved style or in saved
 /// keyframes, once.
@@ -90,11 +133,18 @@ Null leaveOut(String what, [Object? value]) {
 final _leftOut = <String>{};
 
 /// JSON has no infinity, so it is saved as text.
-Object saveNumber(double value) => value.isFinite ? value : '$value';
+Object _saveNumber(double value) => value.isFinite ? value : '$value';
 
-double? readNumber(Object saved) => switch (saved) {
-      num() => saved.toDouble(),
-      String() => double.tryParse(saved),
+/// Only a size can be infinite.
+double? _readSize(Object saved) =>
+    switch (saved is String ? double.tryParse(saved) : saved) {
+      final num size when size >= 0 => size.toDouble(),
+      _ => null,
+    };
+
+double? readNumber(Object saved) =>
+    switch (saved is String ? double.tryParse(saved) : saved) {
+      final num number when number.isFinite => number.toDouble(),
       _ => null,
     };
 
@@ -112,11 +162,14 @@ Object? _saveInsets(EdgeInsetsGeometry insets) => switch (insets) {
 
 EdgeInsetsGeometry? _readInsets(Object saved) {
   if (saved is! Map) return null;
-  double side(String name) => readNumber((saved[name] as Object?) ?? 0) ?? 0;
+  // Neither a margin nor a padding can be negative.
+  double side(String name) =>
+      max(0, readNumber((saved[name] as Object?) ?? 0) ?? 0);
   return saved.containsKey('start') || saved.containsKey('end')
       ? EdgeInsetsDirectional.fromSTEB(
           side('start'), side('top'), side('end'), side('bottom'))
-      : parseEdgeInsets(saved);
+      : EdgeInsets.fromLTRB(
+          side('left'), side('top'), side('right'), side('bottom'));
 }
 
 Object? _saveGradient(Gradient gradient) => switch (gradient.runtimeType) {
@@ -230,7 +283,7 @@ StarBorder _readStar(BorderSide side, double Function(String, double) number) {
   final rounding = share('pointRounding', 0);
   return StarBorder(
     side: side,
-    points: max(2, number('points', 5)),
+    points: number('points', 5).clamp(2, 1000),
     innerRadiusRatio: share('innerRadiusRatio', 0.4),
     pointRounding: rounding,
     // Both of them together can only be 1.

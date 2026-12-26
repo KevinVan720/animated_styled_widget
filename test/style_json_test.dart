@@ -17,6 +17,26 @@ Matcher throwsNoPixels(String text) => throwsA(isFormatException.having(
     'message',
     allOf(contains(text), contains('only knows pixels'))));
 
+/// Every copy of the [json] in which one number is the [mistake] instead.
+Iterable<Object?> damaged(Object? json, Object mistake) sync* {
+  switch (json) {
+    case num():
+      yield mistake;
+    case Map():
+      for (final key in json.keys) {
+        for (final value in damaged(json[key], mistake)) {
+          yield {...json, key: value};
+        }
+      }
+    case List():
+      for (final (index, item) in json.indexed) {
+        for (final value in damaged(item, mistake)) {
+          yield [...json]..[index] = value;
+        }
+      }
+  }
+}
+
 void main() {
   group('A saved style is the same as before', () {
     for (final MapEntry(key: name, value: (a, b))
@@ -227,6 +247,106 @@ void main() {
         star.motion,
         const StyleMotion.spring(
             duration: Duration(milliseconds: 100), bounce: 0.99));
+  });
+
+  test('A number that nothing can have counts as missing', () {
+    Style read(Map<String, Object?> json) => Style.fromJson(json);
+    for (final mistake in [-3, '-3', 'NaN', '-Infinity']) {
+      expect(
+          read({
+            'width': mistake, 'maxHeight': mistake, //
+            'padding': {'left': mistake, 'top': 4},
+            'margin': {'start': mistake, 'top': 4},
+            'side': {'width': mistake, 'color': '#FF0000'},
+            'shadows': [
+              {'blurRadius': mistake, 'spreadRadius': 2},
+            ],
+            'textStyle': {'fontSize': mistake, 'letterSpacing': -1},
+          }),
+          const Style(
+              padding: EdgeInsets.only(top: 4),
+              margin: EdgeInsetsDirectional.only(top: 4),
+              side: BorderSide(color: Color(0xFFFF0000)),
+              shadows: [BoxShadow(spreadRadius: 2)],
+              textStyle: TextStyle(letterSpacing: -1)));
+    }
+    // Only a size can be infinite.
+    expect(
+        read({
+          'width': 'Infinity', 'scale': 'Infinity', 'turns': -0.5, //
+          'textStyle': {'fontFamily': 'Infinity', 'fontSize': 'Infinity'},
+        }),
+        const Style(
+            width: double.infinity,
+            turns: -0.5,
+            textStyle: TextStyle(fontFamily: 'Infinity')));
+    // The second one has to be larger.
+    expect(
+        read({
+          'gradient': {
+            'type': 'SweepGradient', 'startAngle': 3, 'endAngle': 1, //
+            'colors': ['#FF0000', '#0000FF'],
+          },
+        }).gradient,
+        const SweepGradient(colors: [Color(0xFFFF0000), Color(0xFF0000FF)]));
+  });
+
+  testWidgets('No number in a saved style breaks a box', (tester) async {
+    const line = BorderSide(width: 2);
+    const colors = [red, blue];
+    final styles = [
+      for (final MapEntry(key: name, value: (a, b)) in allProperties.entries)
+        // There is no picture here.
+        if (name != 'image') ...[a, b],
+      for (final shape in const <ShapeBorder>[
+        RoundedRectangleBorder(
+            side: line, borderRadius: BorderRadius.all(Radius.circular(3))),
+        RectangleShapeBorder(
+            side: line, borderRadius: BorderRadius.all(Radius.circular(3))),
+        LinearBorder(side: line, bottom: LinearBorderEdge(size: 0.5)),
+        Border(top: line, left: line),
+        BorderDirectional(start: line),
+        CircleBorder(side: line, eccentricity: 0.5),
+        StarBorder(side: line, rotation: 20),
+      ])
+        Style(shape: shape, color: red),
+      const Style(
+          side: DynamicBorderSide(
+              width: 3, gradient: LinearGradient(colors: colors)),
+          insetShadows: [
+            ShapeShadow(
+                blurRadius: 4,
+                spreadRadius: 3,
+                gradient: LinearGradient(colors: colors)),
+          ]),
+      const Style(
+          gradient: RadialGradient(
+              colors: colors, stops: [0.1, 0.4], focalRadius: 0.1)),
+      const Style(gradient: SweepGradient(colors: colors, startAngle: 1)),
+      const Style(
+          textStyle: TextStyle(
+              fontSize: 12,
+              height: 1.2,
+              letterSpacing: 1,
+              shadows: [Shadow(blurRadius: 3, offset: Offset(1, 2))])),
+    ];
+    var count = 0;
+    for (final style in styles) {
+      for (final mistake in [-3, 'NaN', 'Infinity', '-Infinity']) {
+        for (final json in damaged(style.toJson(), mistake)) {
+          await tester.pumpWidget(Directionality(
+              textDirection: TextDirection.ltr,
+              child: Center(
+                  child: StyledContainer(
+                      key: UniqueKey(),
+                      style: Style.fromJson(json! as Map),
+                      child: const Text('Text')))));
+          expect(tester.takeException(), isNull, reason: '$json');
+          count++;
+        }
+      }
+    }
+    expect(count, greaterThan(400));
   });
 
   group('A style from version 0.5', () {

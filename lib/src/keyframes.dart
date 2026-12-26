@@ -182,10 +182,17 @@ extension KeyframesInternals on Keyframes {
     while (index < last - 1 && progress >= stop(index + 1)) {
       index++;
     }
-    final begin = stop(index), length = stop(index + 1) - begin;
-    final share =
-        length <= 0 ? 1.0 : ((progress - begin) / length).clamp(0.0, 1.0);
-    return (index, _curveOf(index).transform(share));
+    final begin = stop(index), end = stop(index + 1), length = end - begin;
+    if (length <= 0) return (index, 1);
+    final share = ((progress - begin) / length).clamp(0.0, 1.0);
+    // Something that bounces goes on in the same direction for a moment. But a
+    // frame that lasts until the end stays.
+    final more = switch (progress) {
+      < 0 when begin == 0 => progress / length,
+      > 1 when end == 1 => (progress - 1) / length,
+      _ => 0,
+    };
+    return (index, _curveOf(index).transform(share) + more);
   }
 
   Curve _curveOf(int step) => curves?[step] ?? _curveOfAll;

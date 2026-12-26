@@ -683,16 +683,17 @@ void main() {
     first.value = 0.1;
     await tester.wait(50);
     expect(progress(tester), near(0.5));
-    // It can also go too far, or be no number.
+    // It can also go too far, but not without an end, or be no number.
     for (final (value, expected) in const [
-      (1.5, 1.0), (-3.0, 0.0), (0.4, 0.4), (double.nan, 0.0), //
-      (double.infinity, 1.0),
+      (1.5, 1.5), (-3.0, -1.0), (0.4, 0.4), (double.nan, 0.0), //
+      (double.infinity, 2.0),
     ]) {
       second.value = value;
       await tester.pump();
       expect(progress(tester), near(expected));
     }
     // Without the keyframes, the box goes home.
+    second.value = 1;
     await tester.pumpWidget(box(null));
     second.value = 0.2;
     await tester.wait(50);
@@ -703,6 +704,44 @@ void main() {
     first.value = 0.7;
     second.value = 0.7;
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('An animation that bounces takes sizes and places along',
+      (tester) async {
+    final open = AnimationController.unbounded(vsync: tester);
+    addTearDown(open.dispose);
+    Future<Style> at(double value, List<double> stops) async {
+      await tester.pumpWidget(const SizedBox());
+      open.value = value;
+      await tester.pumpWidget(page(StyledContainer(
+        style: const Style(width: 100, scale: 1, color: Colors.black),
+        animations: [
+          Keyframes(const [
+            Style(width: 50, scale: 0.8, opacity: 0.2, color: Colors.white),
+            Style(width: 80, scale: 0.8, opacity: 0.2, color: Colors.white),
+            Style(),
+          ], stops: stops, timeline: StyleTimeline.animation(open))
+        ],
+      )));
+      return tester.style();
+    }
+
+    // It goes on like it was between the last two frames.
+    final after = await at(1.1, const [0, 0.5, 1]);
+    expect(after.scale, near(1.04));
+    expect(after.width, near(104));
+    // But nothing is blacker than black, or more than there.
+    expect(after.opacity ?? 1, 1);
+    expect(after.color, isSameColorAs(Colors.black));
+    final before = await at(-0.1, const [0, 0.5, 1]);
+    expect(before.width, near(44));
+    expect(before.scale, near(0.8));
+    expect(before.opacity, near(0.2));
+    // A frame that lasts until the end stays where it is.
+    final waiting = await at(1.1, const [0.1, 0.5, 0.9]);
+    expect(waiting.scale ?? 1, 1);
+    expect(waiting.width, near(100));
+    expect((await at(-0.1, const [0.1, 0.5, 0.9])).width, near(50));
   });
 
   testWidgets('It can be made anew each time', (tester) async {

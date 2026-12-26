@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:animated_styled_widget/animated_styled_widget.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/box.dart';
@@ -1768,6 +1769,132 @@ void main() {
     }
   });
 
+  group('A line of text in two boxes in a menu stays in one line', () {
+    Widget menu(Widget child) => IntrinsicWidth(child: child);
+    final text = find.text('Rename'), boxes = find.byType(StyledContainer);
+    for (final (name, isInTwo, size) in const [
+      ('when they get larger', false, 10.0),
+      ('when they do that in another one', true, 10.0),
+      ('when its letters do too', true, 17.7),
+    ]) {
+      testWidgets(name, (tester) async {
+        Widget box(double padding, TextStyle? letters, Widget child) =>
+            StyledContainer(
+                style: Style(
+                    padding: EdgeInsets.all(padding),
+                    textStyle: letters,
+                    motion: linear),
+                child: child);
+        Widget build(double padding, double size) {
+          final inner = box(padding, null, const Text('Rename'));
+          return page(menu(box(padding, TextStyle(fontSize: size),
+              isInTwo ? menu(inner) : inner)));
+        }
+
+        await tester.pumpWidget(build(8, 10));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(build(13.3, size));
+        for (int frame = 1; frame <= 12; frame++) {
+          await tester.wait(10);
+          final way = min(0.1 * frame, 1);
+          final letter = 10 + (size - 10) * way;
+          expect(tester.getSize(text).height, lessThan(letter + 1),
+              reason: 'frame $frame');
+          for (final (finder, sides) in [(boxes.last, 2), (boxes.first, 4)]) {
+            expect(tester.getSize(finder).width,
+                closeTo(6 * letter + sides * (8 + 5.3 * way), 0.01),
+                reason: 'frame $frame');
+          }
+        }
+      });
+    }
+  });
+
+  testWidgets('It goes on like that when it is laid out twice in a frame',
+      (tester) async {
+    bool isTwice = false;
+    Widget build(double padding, double size) => page(_LaidOut(
+        () => isTwice ? 2 : 1,
+        child: StyledContainer(
+            style: Style(textStyle: TextStyle(fontSize: size), motion: linear),
+            child: StyledContainer(
+                style: Style(padding: EdgeInsets.all(padding), motion: linear),
+                child: const Text('Rename')))));
+    await tester.pumpWidget(build(8, 10));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(build(13, 20));
+    for (int frame = 1; frame <= 12; frame++) {
+      isTwice = frame.isOdd;
+      await tester.wait(10);
+      expect(tester.getSize(box.first).width,
+          closeTo(76 + 70 * min(0.1 * frame, 1), 1e-6),
+          reason: 'frame $frame');
+    }
+  });
+
+  testWidgets('A box can take its color from the texts around it',
+      (tester) async {
+    Widget build(double padding) => page(StyledContainer(
+        style: Style(
+            motion: linear,
+            textStyle: TextStyle(
+                color: const Color(0xFF1B1B1F), fontSize: 10 + padding)),
+        child: Builder(
+            builder: (context) => StyledContainer(
+                style: Style(
+                    color: DefaultTextStyle.of(context).style.color,
+                    padding: EdgeInsets.all(padding),
+                    motion: linear)))));
+    await tester.pumpWidget(build(0));
+    await tester.pumpWidget(build(20));
+    for (int frame = 1; frame <= 12; frame++) {
+      await tester.wait(10);
+      // It doesn't start again in each frame.
+      expect(tester.style(box.last).padding!.horizontal / 2,
+          closeTo(min(2 * frame, 20), 1e-6));
+    }
+  });
+
+  testWidgets('It can answer several questions of its parent at once',
+      (tester) async {
+    late List<double> answers;
+    Widget build(Style style) => page(_Asking(
+        (child) => answers = [
+              for (final width in [60.0, 400.0, 30.0]) ...[
+                child.getMaxIntrinsicHeight(width),
+                child.getDryLayout(BoxConstraints(maxWidth: width)).height,
+              ],
+            ],
+        child: StyledContainer(
+            style: style.copyWith(motion: linear),
+            child: const Marker(Size(120, 20)))));
+    Future<void> expectHeights(double Function(int frame) padding) async {
+      for (int frame = 0; frame <= 12; frame++) {
+        final more = padding(frame);
+        expect(
+            answers,
+            [
+              for (final height in [40, 20, 80]) ...[
+                for (int i = 0; i < 2; i++) closeTo(height + more, 1e-6),
+              ],
+            ],
+            reason: 'frame $frame');
+        // So the parent asks again.
+        tester.box().markNeedsLayout();
+        await tester.wait(10);
+      }
+    }
+
+    await tester.pumpWidget(build(const Style(color: Colors.red)));
+    await expectHeights((frame) => 0);
+    // It stays as high as it is, although it changes.
+    await tester.pumpWidget(build(const Style(color: Colors.blue)));
+    await expectHeights((frame) => 0);
+    await tester.pumpWidget(build(
+        const Style(color: Colors.blue, padding: EdgeInsets.only(top: 50))));
+    await expectHeights((frame) => min(5.0 * frame, 50));
+  });
+
   testWidgets('It works with a Hero, and in another place of the tree',
       (tester) async {
     final key = GlobalKey();
@@ -1816,4 +1943,50 @@ class _StartedState extends State<_Started> {
 
   @override
   Widget build(BuildContext context) => const SizedBox(height: 20);
+}
+
+/// Lays out its child as often as this [times] says, and gives it a bit more
+/// space each time.
+class _LaidOut extends SingleChildRenderObjectWidget {
+  const _LaidOut(this.times, {super.child});
+  final int Function() times;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderLaidOut(times);
+}
+
+class _RenderLaidOut extends RenderProxyBox {
+  _RenderLaidOut(this.times);
+  final int Function() times;
+
+  @override
+  void performLayout() {
+    for (int left = times(); left > 0; left--) {
+      child!.layout(
+          constraints.copyWith(maxHeight: constraints.maxHeight - left),
+          parentUsesSize: true);
+    }
+    size = child!.size;
+  }
+}
+
+/// Asks its child something before it gives it its place.
+class _Asking extends SingleChildRenderObjectWidget {
+  const _Asking(this.ask, {super.child});
+  final void Function(RenderBox child) ask;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderAsking(ask);
+}
+
+class _RenderAsking extends RenderProxyBox {
+  _RenderAsking(this.ask);
+  final void Function(RenderBox child) ask;
+
+  @override
+  void performLayout() {
+    ask(child!);
+    super.performLayout();
+  }
 }

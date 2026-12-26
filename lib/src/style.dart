@@ -135,6 +135,68 @@ class Style with Diagnosticable {
         _mix = value(StyleProperty.mix),
         _amounts = value(StyleProperty.amounts);
 
+  /// The [style] with everything on top that [over] has.
+  ///
+  /// Each new value replaces what can't be seen together with it. So a color
+  /// also replaces a gradient, and the lines of a new shape replace a side.
+  ///
+  /// This is called for each box that is built, so all properties are written
+  /// out here. A loop over them would take several times as long.
+  Style._over(
+    Style style,
+    Style over, {
+    required this.textStyle,
+    this.hovered,
+    this.focused,
+    this.pressed,
+    this.dragged,
+    this.selected,
+    this.scrolledUnder,
+    this.error,
+    this.disabled,
+    this.hidden,
+  })  : width = over.width ?? style.width,
+        height = over.height ?? style.height,
+        minWidth = over.minWidth ?? style.minWidth,
+        maxWidth = over.maxWidth ?? style.maxWidth,
+        minHeight = over.minHeight ?? style.minHeight,
+        maxHeight = over.maxHeight ?? style.maxHeight,
+        margin = over.margin ?? style.margin,
+        padding = over.padding ?? style.padding,
+        selfAlignment = over.selfAlignment ?? style.selfAlignment,
+        childAlignment = over.childAlignment ?? style.childAlignment,
+        color = over.color ?? style.color,
+        gradient =
+            over.gradient ?? (over.color == null ? style.gradient : null),
+        image = over.image ?? style.image,
+        overlayColor = over.overlayColor ?? style.overlayColor,
+        shape = over.shape ?? style.shape,
+        side = over.side ?? (hasLines(over.shape) ? null : style.side),
+        shadows = over.shadows ?? style.shadows,
+        insetShadows = over.insetShadows ?? style.insetShadows,
+        outline = over.outline ?? style.outline,
+        clipBehavior = over.clipBehavior ?? style.clipBehavior,
+        opacity = over.opacity ?? style.opacity,
+        backdropBlur = over.backdropBlur ?? style.backdropBlur,
+        offset = over.offset ?? style.offset,
+        offsetFraction = over.offsetFraction ?? style.offsetFraction,
+        scale = over.scale ?? style.scale,
+        turns = over.turns ?? style.turns,
+        transformAlignment =
+            over.transformAlignment ?? style.transformAlignment,
+        textAlign = over.textAlign ?? style.textAlign,
+        mouseCursor = over.mouseCursor ?? style.mouseCursor,
+        motion = over.motion ?? style.motion,
+        painter = over.painter ?? style.painter,
+        _iconColor = over._iconColor ??
+            (over.textStyle?.color == null ? style._iconColor : null),
+        _cut = over._cut ?? (over.clipBehavior == null ? style._cut : null),
+        _mix = over._mix ??
+            (over.color == null && over.gradient == null && over.image == null
+                ? style._mix
+                : null),
+        _amounts = over._amounts ?? style._amounts;
+
   /// Reads a style that was saved with [toJson], also with version 0.5 of this
   /// package.
   ///
@@ -377,9 +439,10 @@ class Style with Diagnosticable {
     if (over == null || identical(over, this)) return this;
     Style? state(Style? style, Style? over) =>
         style == null ? over : style.merge(over);
-    return Style._(
-      <T extends Object>(StyleProperty<T> property) =>
-          property.merge(this, over),
+    return Style._over(
+      this,
+      over,
+      textStyle: textStyle?.merge(over.textStyle) ?? over.textStyle,
       hovered: state(hovered, over.hovered),
       focused: state(focused, over.focused),
       pressed: state(pressed, over.pressed),
@@ -473,11 +536,10 @@ class Style with Diagnosticable {
       motion: motion,
       painter: painter,
     );
-    return Style._(
-      <T extends Object>(StyleProperty<T> property) =>
-          property == StyleProperty.textStyle && textStyle != null
-              ? textStyle as T
-              : property.merge(this, over),
+    return Style._over(
+      this,
+      over,
+      textStyle: textStyle ?? this.textStyle,
       hovered: hovered ?? this.hovered,
       focused: focused ?? this.focused,
       pressed: pressed ?? this.pressed,
@@ -518,10 +580,20 @@ class Style with Diagnosticable {
     return style;
   }
 
-  Style _withoutStates() => _states.every((state) => state == null)
-      ? this
-      : Style._(
-          <T extends Object>(StyleProperty<T> property) => property.of(this));
+  Style _withoutStates() => _hasStates
+      ? Style._over(this, const Style(), textStyle: textStyle)
+      : this;
+
+  bool get _hasStates =>
+      hovered != null ||
+      focused != null ||
+      pressed != null ||
+      dragged != null ||
+      selected != null ||
+      scrolledUnder != null ||
+      error != null ||
+      disabled != null ||
+      hidden != null;
 
   List<Style?> get _states => [
         hovered, focused, pressed, dragged, selected, scrolledUnder, error, //

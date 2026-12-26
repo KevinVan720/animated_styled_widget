@@ -417,6 +417,27 @@ void main() {
           Alignment.topLeft);
     });
 
+    test('A color that stays the same is exactly the same', () {
+      const color = Color(0xFF1B1B1F);
+      Style style(double size) => Style(
+          width: size,
+          color: color,
+          textStyle: TextStyle(
+              fontSize: size,
+              color: color,
+              backgroundColor: color,
+              decorationColor: color,
+              shadows: const [Shadow(color: color)]));
+      for (int i = 1; i < 100; i++) {
+        final Style(:width, :color, :textStyle) =
+            Style.lerp(style(10), style(20), i / 100);
+        expect(textStyle!.fontSize, width);
+        expect(
+            (color, textStyle), (style(width!).color, style(width).textStyle),
+            reason: '$i');
+      }
+    });
+
     test('A shadow that appears already has its colors', () {
       const colors = [Color(0xFF0044CC), Color(0xFFFFCC00)];
       const shadow =
