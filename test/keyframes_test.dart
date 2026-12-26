@@ -52,9 +52,9 @@ void main() {
     expect(frames.at(0.5), (1, 0));
     expect(frames.at(0.75), (1, 0.5));
     expect(frames.at(1), (1, 1));
-    // Something else can drive it a little too far.
-    expect(frames.at(-0.5), (0, 0));
-    expect(frames.at(1.5), (1, 1));
+    // Something that bounces goes on like in the first or in the last step.
+    expect(frames.at(-0.1), (0, -0.2));
+    expect(frames.at(1.25), (1, 1.5));
 
     const stops = Keyframes([Style(), Style(), Style(), Style()],
         stops: [0.2, 0.4, 0.4, 0.8], curve: Curves.linear);
@@ -64,13 +64,18 @@ void main() {
     expect(stops.at(0.4), (2, 0));
     expect(stops.at(0.6).$2, closeTo(0.5, 1e-9));
     expect(stops.at(0.9), (2, 1));
+    // Not if the first or the last frame lasts a while.
+    expect(stops.at(-0.1), (0, 0));
+    expect(stops.at(1.1), (2, 1));
     const last = Keyframes([Style(), Style(), Style()], stops: [0, 1, 1]);
     expect(last.at(1), (1, 1));
+    expect(last.at(1.1), (1, 1));
 
     // Each step has the curve, or one of its own.
     const curved = Keyframes([Style(), Style(), Style()], curve: Curves.easeIn);
     expect(curved.at(0.25), (0, Curves.easeIn.transform(0.5)));
     expect(curved.at(0.75), (1, Curves.easeIn.transform(0.5)));
+    expect(curved.at(1.25), (1, 1.5));
     const different = Keyframes([Style(), Style(), Style()],
         curve: Curves.easeIn, curves: [Curves.easeOut, Curves.linear]);
     expect(different.at(0.25), (0, Curves.easeOut.transform(0.5)));

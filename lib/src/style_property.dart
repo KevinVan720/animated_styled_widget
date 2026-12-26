@@ -16,12 +16,12 @@ import 'package:morphable_shape/morphable_shape.dart';
 /// So everything that a style can do works for all of its properties, and the
 /// compiler notices if a new one is missing somewhere.
 enum StyleProperty<T extends Object> {
-  width<double>(_width, _lerpSize, json: JsonKind.number, bounces: true),
-  height<double>(_height, _lerpSize, json: JsonKind.number, bounces: true),
-  minWidth<double>(_minWidth, _lerpSize, json: JsonKind.number),
-  maxWidth<double>(_maxWidth, _lerpSize, json: JsonKind.number),
-  minHeight<double>(_minHeight, _lerpSize, json: JsonKind.number),
-  maxHeight<double>(_maxHeight, _lerpSize, json: JsonKind.number),
+  width<double>(_width, _lerpSize, json: JsonKind.size, bounces: true),
+  height<double>(_height, _lerpSize, json: JsonKind.size, bounces: true),
+  minWidth<double>(_minWidth, _lerpSize, json: JsonKind.size),
+  maxWidth<double>(_maxWidth, _lerpSize, json: JsonKind.size),
+  minHeight<double>(_minHeight, _lerpSize, json: JsonKind.size),
+  maxHeight<double>(_maxHeight, _lerpSize, json: JsonKind.size),
   margin<EdgeInsetsGeometry>(_margin, EdgeInsetsGeometry.lerp,
       unset: EdgeInsets.zero, json: JsonKind.insets),
   padding<EdgeInsetsGeometry>(_padding, EdgeInsetsGeometry.lerp,
@@ -130,25 +130,6 @@ enum StyleProperty<T extends Object> {
   /// Whether only this package gives it to a style, on the way between two
   /// others.
   bool get isInternal => index >= iconColor.index;
-
-  /// The value that [style] has with [over] on top of it.
-  T? merge(Style style, Style over) {
-    final own = of(style), winner = of(over);
-    if (winner != null) {
-      return own is TextStyle && winner is TextStyle
-          ? own.merge(winner) as T
-          : winner;
-    }
-    final isReplaced = switch (this) {
-      gradient => over.color != null,
-      side => _hasLines(over.shape),
-      mix => over.color != null || over.gradient != null || over.image != null,
-      cut => over.clipBehavior != null,
-      iconColor => over.textStyle?.color != null,
-      _ => false,
-    };
-    return isReplaced ? null : own;
-  }
 
   /// The value on the way from [a] to [b].
   T? lerp(Style a, Style b, double t) {
@@ -425,7 +406,8 @@ BorderSide _sideOf(ShapeBorder? shape) => switch (shape) {
       _ => BorderSide.none,
     };
 
-bool _hasLines(ShapeBorder? shape) =>
+/// Whether a shape draws lines of its own.
+bool hasLines(ShapeBorder? shape) =>
     _sideOf(shape).style != BorderStyle.none ||
     shape is BoxBorder && !shape.isUniform ||
     shape is RoundedRectangleShapeBorder && shape.borderSides != null;
@@ -474,7 +456,11 @@ BorderSide? _lerpSides(BorderSide? a, BorderSide? b, double t) {
 /// from `Colors.transparent`, which is black, would be gray on the way. And if
 /// one animation lets a color fade away below another one, the last bit of it
 /// would make a difference until it is gone.
+///
+/// It also changes the last digits of a color that stays the same. Then a box
+/// that takes its color from this one would get a new style in every frame.
 Color? _lerpColor(Color? a, Color? b, double t) {
+  if (a == b) return b;
   final color = Color.lerp(a, b, t);
   if (a == null || b == null || a.a == b.a) return color;
   final opacity = a.a * (1 - t) + b.a * t;
@@ -537,11 +523,17 @@ double? _lerpCut(Style a, Style b, double t) =>
 ///
 /// Flutter throws if one of them inherits and the other one doesn't.
 TextStyle? _lerpText(TextStyle? a, TextStyle? b, double t) {
-  final text = TextStyle.lerp(a!.copyWith(inherit: b!.inherit), b, t);
-  // With a foreground, a text has no color.
-  return text?.color == null
-      ? text
-      : text!.copyWith(color: _lerpColor(a.color, b.color, t));
+  final text = TextStyle.lerp(a!.copyWith(inherit: b!.inherit), b, t)!;
+  // With a foreground or a background, a text has no color for that.
+  Color? fix(Color? color, Color? a, Color? b) =>
+      color == null ? null : _lerpColor(a, b, t);
+  return text.copyWith(
+      color: fix(text.color, a.color, b.color),
+      backgroundColor:
+          fix(text.backgroundColor, a.backgroundColor, b.backgroundColor),
+      decorationColor:
+          fix(text.decorationColor, a.decorationColor, b.decorationColor),
+      shadows: listEquals(a.shadows, b.shadows) ? b.shadows : null);
 }
 
 StylePainter? _lerpPainter(StylePainter? a, StylePainter? b, double t) =>

@@ -67,8 +67,8 @@ class BoxTrace {
   }
 
   /// Why the box was laid out, and how often that was the reason before in the
-  /// same frame. If this is an answer to the parent, it is the number of the
-  /// question instead.
+  /// same frame. If this is an answer to the parent, it says to which question,
+  /// and how many answers to that one came before.
   int reason = 0, number = 0;
 
   /// What the box was told then.
@@ -330,8 +330,8 @@ class BoxTrace {
   /// [base].
   List<Answer> answers = const [];
 
-  /// How much wider and higher the content still gets at this [base], because of
-  /// other boxes in it.
+  /// How much wider and higher the content still gets at this [base], because
+  /// of other boxes in it.
   Offset rest = Offset.zero;
 
   /// What the box looked like, and whether keyframes had a say in where it was.
@@ -447,8 +447,8 @@ class BoxTrace {
 /// lower.
 ///
 /// It [follows] if it already took all the space that it got. That can be less
-/// than there was in the box, unless the box [wasFull]. It [fills] the box if it
-/// also takes all of it at the end of the way. And it [hadRoom] if it was
+/// than there was in the box, unless the box [wasFull]. It [fills] the box if
+/// it also takes all of it at the end of the way. And it [hadRoom] if it was
 /// already as large on this way as it will be in the end.
 typedef ContentWay = ({
   bool follows,

@@ -1,3 +1,12 @@
+## [1.0.0-beta.3] - 12/25/2026
+
+- If keyframes follow an animation that bounces, so do sizes and positions. Before, they stopped at the last frame.
+- `SpringMotion` and `CurveMotion`, the two kinds of a `StyleMotion`, are public. So your own animations can move in the same way as a style.
+- If a parent asks a box for its size in several cases at once, such as how high it is with two different widths, every answer is right. Before, all of them could become the last one.
+- If boxes in a menu change their size while it is open, short texts in them stay in one line. Before, they could break for some frames. The same goes for a menu that moves with its button at that time.
+- A style that changes only a little in every frame, for example because its color comes from a text that fades to another color, no longer starts the motion of everything else again.
+- If a saved style has a number that nothing can have, such as a negative width of a border, that counts as missing. Before, it threw an error, or later while the box was drawn.
+
 ## [1.0.0-beta.2] - 12/25/2026
 
 **Faster**

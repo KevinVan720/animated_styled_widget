@@ -326,12 +326,6 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     return best;
   }
 
-  static BoxTrace? _findSimilar(List<BoxTrace> traces, int number) =>
-      _answerFor(_reason, [
-        for (final trace in traces)
-          if (trace.number == number) (trace.reason, trace),
-      ]);
-
   /// The pass of the last frame that is most like this one: the box was told
   /// something similar, for a similar reason.
   BoxTrace? _findSimilarPass(int number) {
@@ -352,10 +346,15 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     return best;
   }
 
-  /// How far all numbers of these constraints are apart, if they have an end.
-  static double _distanceOf(BoxConstraints a, BoxConstraints b) {
-    double of(double a, double b) =>
-        a.isFinite && b.isFinite ? (a - b).abs() : 0;
+  /// How far all numbers of these constraints are apart. It counts as [noEnd]
+  /// if only one of them has an end.
+  static double _distanceOf(BoxConstraints a, BoxConstraints b,
+      {double noEnd = 0}) {
+    double of(double a, double b) => a == b
+        ? 0
+        : a.isFinite && b.isFinite
+            ? (a - b).abs()
+            : noEnd;
     return of(a.minWidth, b.minWidth) +
         of(a.maxWidth, b.maxWidth) +
         of(a.minHeight, b.minHeight) +
@@ -1014,12 +1013,15 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     // Both answers can be the same for a while, although they go to different
     // places. Most parents then mean the larger one. The other one has to be
     // nearer by more than what gets lost when numbers are added.
-    final smallest = _find(_answers, _reason, a.index);
-    for (final answer in [_find(_answers, _reason, b.index), smallest]) {
-      if (answer == null) continue;
-      // It never asks for less than its least size.
-      final asked =
-          max(answer.geometry.space.width, smallest?.geometry.space.width ?? 0);
+    final smallest = _knownAnswersTo(a);
+    for (final answer in _knownAnswersTo(b).followedBy(smallest)) {
+      double asked = answer.geometry.space.width;
+      for (final BoxTrace(:constraints, :geometry) in smallest) {
+        // It never asks for less than its least size.
+        if (constraints == answer.constraints) {
+          asked = max(asked, geometry.space.width);
+        }
+      }
       final rest = (length - asked).abs();
       if (rest < least - 1e-6 &&
           (rest < BoxGeometry.visible ||
@@ -1035,6 +1037,21 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
         : null;
   }
 
+  /// What the box has said to this [question] in this frame, for the reason
+  /// that it has now.
+  Iterable<BoxTrace> _answersTo(_Question question) => _answers
+      .where((answer) => answer.reason == _reason && question.isOf(answer));
+
+  /// What the parent knows about this [question].
+  ///
+  /// It can also have asked it only for another reason. If a box around this
+  /// one is on its way, that one asks for how large everything will be in the
+  /// end. But then it shows this box as large as it is now.
+  Iterable<BoxTrace> _knownAnswersTo(_Question question) {
+    final answers = _answersTo(question);
+    return answers.isEmpty ? _answers.where(question.isOf) : answers;
+  }
+
   BoxTrace? _ownWidth(double width, {bool didBefore = false}) =>
       _ownAnswer(width, _Question.minWidth, _Question.maxWidth, didBefore);
   BoxTrace? _ownHeight(double height, {bool didBefore = false}) =>
@@ -1046,16 +1063,19 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
   /// If that isn't on its way from the [last] length to there, it is the parent
   /// that has suddenly changed.
   bool _hasReached(double length, double last, _Question a, _Question b) {
-    for (final question in [a, b]) {
-      final answer = _find(_answers, _reason, question.index);
-      if (answer == null) continue;
-      final asked = answer.geometry.space.width;
-      // The parent can also move a bit.
-      if (length > min(last, asked) - 1 && length < max(last, asked) + 1) {
-        return true;
+    // Its least and its largest size can be far apart. It had the one that is
+    // nearer to the last length.
+    double? asked;
+    for (final answer in _knownAnswersTo(a).followedBy(_knownAnswersTo(b))) {
+      final width = answer.geometry.space.width;
+      if (asked == null || (width - last).abs() < (asked - last).abs()) {
+        asked = width;
       }
     }
-    return false;
+    // The parent can also move a bit.
+    return asked != null &&
+        length > min(last, asked) - 1 &&
+        length < max(last, asked) + 1;
   }
 
   /// The [length] that a parent will really give this box along the [axis] if
@@ -1075,7 +1095,8 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     RenderObject? node = parent;
     while (node is RenderBox && node.hasSize) {
       final (least, most) = of(node.constraints);
-      if (least < most) {
+      // On the way, both can also be the same except for a rounding error.
+      if (most - least >= BoxGeometry.visible) {
         final givesBack = switch (axis) {
           Axis.horizontal => node is RenderIntrinsicWidth,
           Axis.vertical => node is RenderIntrinsicHeight,
@@ -1090,6 +1111,25 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     return length;
   }
 
+  /// Whether the next [IntrinsicWidth] or [IntrinsicHeight] around the box has
+  /// only one length along this [axis] to choose from. Then it can't give the
+  /// box what that asks for.
+  bool _isParentTold(Axis axis) {
+    RenderObject? node = parent;
+    while (node is RenderBox && node.hasSize) {
+      final BoxConstraints(:minWidth, :maxWidth, :minHeight, :maxHeight) =
+          node.constraints;
+      final (rest, givesBack) = switch (axis) {
+        Axis.horizontal => (maxWidth - minWidth, node is RenderIntrinsicWidth),
+        Axis.vertical => (maxHeight - minHeight, node is RenderIntrinsicHeight),
+      };
+      if (rest >= BoxGeometry.visible) return false;
+      if (givesBack) return true;
+      node = node.parent;
+    }
+    return false;
+  }
+
   /// The answers that the parent only gives back with these [constraints], if
   /// the box is somewhere else than in the [last] frame.
   (BoxTrace? width, BoxTrace? height) _ownAnswersIn(
@@ -1102,6 +1142,17 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     BoxTrace? height = _ownHeight(constraints.maxHeight,
         didBefore: isOnTheWay && last.ownsHeight);
     if (last == null) return (width, height);
+    // If something else tells the parent how large it is, that can also be the
+    // same as the answer only for a moment. So it has to be from the start.
+    final isSameMotion = last.motion == animation.motion;
+    bool isMeant(BoxTrace answer, Axis axis) =>
+        !isSameMotion || answer.reason == _reason && !_isParentTold(axis);
+    if (width != null && !last.ownsWidth && !isMeant(width, Axis.horizontal)) {
+      width = null;
+    }
+    if (height != null && !last.ownsHeight && !isMeant(height, Axis.vertical)) {
+      height = null;
+    }
     // Until now, the parent can also have given it more or less than it had
     // asked for. Then the box can be far away from its answer, and still has to
     // go the rest of the way.
@@ -1111,8 +1162,8 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
       final isSameMotion = answer.motion == last.motion;
       final start = isSameMotion ? null : answer.start;
       final asked = start?.length ??
-          (_find(_lastAnswers, last.reason, answer.number) ??
-                  _findSimilar(_lastAnswers, answer.number))
+          _findSimilarAnswer(_Question.of(answer), answer.constraints,
+                  reason: last.reason)
               ?.geometry
               .space
               .width;
@@ -1264,8 +1315,12 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     while (_find(_lastPasses, _reason, before)?.wasOnlyAsked ?? false) {
       before++;
     }
-    final own = _find(_lastPasses, _reason, number + before) ??
-        _find(_lastPasses, _reason, number);
+    BoxTrace? own = _find(_lastPasses, _reason, number + before);
+    // The parent can also ask more often than in the last frame, for example
+    // because it has moved itself since then. That's the same once more.
+    for (int i = number; own == null && i >= 0; i--) {
+      own = _find(_lastPasses, _reason, i);
+    }
     // Otherwise it starts from what it did for a similar reason, or from what
     // was shown.
     BoxTrace? last = own;
@@ -1509,9 +1564,11 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
         !isOwn && max(goal, end) >= room - BoxGeometry.visible;
     final hadRoom =
         (started?.hadRoom ?? false) || shown > end - BoxGeometry.visible;
-    (double, double, ContentWay) between(double min, double most) => (
-          min,
-          max(min, most),
+    (double, double, ContentWay) between(double least, double most) => (
+          // Both can be the same except for a rounding error. Then a menu in
+          // there would still ask everything in it for its size.
+          most - least < BoxGeometry.visible ? max(least, most) : least,
+          max(least, most),
           (
             follows: follows,
             wasFull: wasFull,
@@ -1642,14 +1699,44 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
         isFar(before.maxHeight, now.maxHeight, y);
   }
 
+  /// The answer of the last frame that is most like the one that this
+  /// [question] needs now: it was given for a similar [reason], and for similar
+  /// [constraints].
+  BoxTrace? _findSimilarAnswer(_Question question, BoxConstraints constraints,
+      {required int reason}) {
+    BoxTrace? best;
+    int least = 0;
+    double nearest = 0;
+    for (final answer in _lastAnswers) {
+      if (!question.isOf(answer)) continue;
+      final difference = _differenceOf(reason, answer.reason);
+      if (difference == null) continue;
+      final distance =
+          _distanceOf(constraints, answer.constraints, noEnd: double.infinity);
+      if (best == null ||
+          difference < least ||
+          difference == least && distance <= nearest) {
+        (best, least, nearest) = (answer, difference, distance);
+      }
+    }
+    return best;
+  }
+
   /// Answers a [question] of the parent before the box is laid out.
-  BoxGeometry _answer(_Question question,
+  ///
+  /// The parent can ask the same one several times in a frame, with other
+  /// [constraints] each time.
+  BoxGeometry _answer(_Question question, BoxConstraints constraints,
       BoxTrace Function(BoxTrace? last, bool asksAnew) answer) {
     _countFrame();
     _wasAsked = true;
-    final own = _find(_lastAnswers, _reason, question.index);
-    final last = own ??
-        _findSimilar(_lastAnswers, question.index) ??
+    final others = _answersTo(question);
+    final before =
+        others.where((other) => other.constraints == constraints).firstOrNull;
+    final number = before?.number ?? question.numberOf(others.length);
+    final similar = _findSimilarAnswer(question, constraints, reason: _reason);
+    final own = similar?.reason == _reason ? similar : null;
+    final last = similar ??
         (question == _Question.layout ? _passes.lastOrNull ?? _shown : null);
     final (trace, movement) = _countMovement(() {
       final trace = answer(last, own == null || _isAskedAnew)
@@ -1662,12 +1749,12 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
       return trace;
     });
     _movement += movement;
-    // Only the last answer to a question counts.
     _answers
-      ..remove(_find(_answers, _reason, question.index))
+      ..remove(before)
       ..add(trace
+        ..constraints = constraints
         ..reason = _reason
-        ..number = question.index);
+        ..number = number);
     return trace.geometry;
   }
 
@@ -1685,6 +1772,7 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
 
   BoxGeometry _dryLayout(BoxConstraints constraints) => _answer(
       _Question.layout,
+      constraints,
       (last, asksAnew) => _followLayout(last, _withEnd(constraints),
           asksAnew: asksAnew, isDry: true));
 
@@ -1775,9 +1863,9 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
           const [_Question.minHeight, _Question.maxHeight],
         ),
     };
-    for (final question in questions) {
-      final answer = _find(_lastAnswers, last.reason, question.index);
-      if (answer != null &&
+    for (final answer in _lastAnswers) {
+      if (answer.reason == last.reason &&
+          questions.any((question) => question.isOf(answer)) &&
           (answer.geometry.space.width - given).abs() < BoxGeometry.visible) {
         return null;
       }
@@ -1852,7 +1940,8 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
                 Rect.zero,
                 Rect.zero));
     List<BoxGeometry>? lengths;
-    return _answer(question, (last, asksAnew) {
+    return _answer(question, BoxConstraints(maxWidth: extent),
+        (last, asksAnew) {
       final starts = last != null && last.motion != animation.motion;
       final start = starts ? _startOf(last, axis) : last?.start;
       final trace = _follow(
@@ -2008,4 +2097,20 @@ abstract final class _Reason {
 }
 
 /// What a parent can ask a box.
-enum _Question { layout, minWidth, maxWidth, minHeight, maxHeight }
+enum _Question {
+  layout,
+  minWidth,
+  maxWidth,
+  minHeight,
+  maxHeight;
+
+  /// The question that this is an [answer] to.
+  static _Question of(BoxTrace answer) => values[answer.number % values.length];
+
+  /// Whether this is an [answer] to this question.
+  bool isOf(BoxTrace answer) => of(answer) == this;
+
+  /// The [BoxTrace.number] of an answer to this question, if there are this
+  /// many [others] in the same frame.
+  int numberOf(int others) => index + others * values.length;
+}
