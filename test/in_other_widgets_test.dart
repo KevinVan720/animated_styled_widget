@@ -1801,8 +1801,9 @@ void main() {
           expect(tester.getSize(text).height, lessThan(letter + 1),
               reason: 'frame $frame');
           for (final (finder, sides) in [(boxes.last, 2), (boxes.first, 4)]) {
+            // On Linux, each letter can be 1/64 of a pixel narrower.
             expect(tester.getSize(finder).width,
-                closeTo(6 * letter + sides * (8 + 5.3 * way), 0.01),
+                closeTo(6 * letter + sides * (8 + 5.3 * way), 0.1),
                 reason: 'frame $frame');
           }
         }
