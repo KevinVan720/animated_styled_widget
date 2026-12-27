@@ -276,6 +276,8 @@ const switches = <String, (Style, Style)>{
 };
 
 void main() {
+  _filmFadingLine();
+
   Future<double> shareOfOneFrame(
       WidgetTester tester, String name, Style from, Style to) async {
     final result = await film(
@@ -322,6 +324,32 @@ void main() {
     });
   }
 }
+
+/// The shape changes in every frame, so that nobody knows any more that its
+/// morph comes from a line at the bottom.
+void _filmFadingLine() =>
+    testWidgets('A line at the bottom fades, even if nothing ever rests',
+        (tester) async {
+      final result = await film(
+          tester,
+          (step) => StyledContainer(
+              style: Style(
+                  width: 120,
+                  height: 40,
+                  side: step >= 9 ? const BorderSide(color: blue) : null,
+                  shape: step == 0
+                      ? const LinearBorder(
+                          side: BorderSide(color: red, width: 12),
+                          bottom: LinearBorderEdge())
+                      : RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(step / 100)),
+                  motion: base.motion)),
+          steps: {for (int i = 0; i < 28; i++) i: i + 1},
+          size: const Size(180, 90));
+      expect(result.change, greaterThan(500), reason: 'Nothing happens');
+      final (jump, frame) = result.jump;
+      expect(jump, lessThan(2), reason: 'Frame $frame');
+    });
 
 Widget _box(Style style) => Directionality(
       textDirection: TextDirection.ltr,

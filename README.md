@@ -9,7 +9,7 @@ and press, and animations that follow the time, your scrolling, or anything else
 Version 1 is still a beta, so you have to ask for it:
 
 ```sh
-flutter pub add "animated_styled_widget:^1.0.0-beta.4"
+flutter pub add "animated_styled_widget:^1.0.0-beta.5"
 ```
 
 Do you come from version 0.5? See
@@ -306,8 +306,11 @@ const tab = Style(padding: EdgeInsets.all(12), painter: Underline());
 
 There are also `box.hovered`, `box.pressed` and so on, and `box.value`. This is
 the `value` of the `StyledContainer`: any number, such as the speed that a gauge
-shows. If two styles have different painters, one of them fades into the other,
-unless its `lerpTo` knows something better.
+shows. And `box.side` is the border at that moment, if you want to draw it in
+your own way.
+
+If two styles have different painters, one of them fades into the other, unless
+its `lerpTo` knows something better.
 
 A painter that has properties needs an `==`, like a `CustomPainter` needs a
 `shouldRepaint`.

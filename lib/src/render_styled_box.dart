@@ -5,6 +5,7 @@ import 'package:animated_styled_widget/src/box_drawing.dart';
 import 'package:animated_styled_widget/src/box_geometry.dart';
 import 'package:animated_styled_widget/src/hoverable_box.dart';
 import 'package:animated_styled_widget/src/render_smooth_box.dart';
+import 'package:animated_styled_widget/src/sorts_again.dart';
 import 'package:animated_styled_widget/src/style.dart';
 import 'package:animated_styled_widget/src/style_property.dart';
 import 'package:flutter/foundation.dart';
@@ -17,7 +18,7 @@ import 'package:flutter/widgets.dart' show WidgetState;
 ///
 /// This is a single render object, so that a widget with a style costs as much
 /// as one with only a padding, whatever the style says.
-class RenderStyledBox extends RenderSmoothBox with HoverableBox {
+class RenderStyledBox extends RenderSmoothBox with SortsAgain, HoverableBox {
   RenderStyledBox({
     required super.animation,
     required super.textDirection,
@@ -62,7 +63,7 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
     if (isHidden == _isHidden) return;
     _isHidden = isHidden;
     markNeedsPaint();
-    markNeedsSemanticsUpdate();
+    _checkReaders();
   }
 
   @override
@@ -98,6 +99,9 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
     // A screen reader has to know where the content is now.
     if (_areaProperties.any((property) => !property.isSame(style, old))) {
       markNeedsSemanticsUpdate();
+      if (hasReader && hasSize && _canBeRead) {
+        move(_drawnWith(old), _drawnWith(style), _drawnWith(animation.target));
+      }
       didMove();
     }
   }
@@ -218,16 +222,19 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
     markNeedsCompositingBitsUpdate();
   }
 
-  /// How far the box is moved from its place, in pixels.
-  Offset get _offset {
+  /// How far a [style] moves the box from its place, in pixels.
+  Offset _offsetOf(Style style) {
     final Offset(:dx, :dy) = style.offsetFraction ?? Offset.zero;
     final Size(:width, :height) = geometry.box.size;
     return (style.offset ?? Offset.zero) + Offset(dx * width, dy * height);
   }
 
-  /// Moves, rotates and scales the box around a point of it.
-  Matrix4 get _transform {
-    final box = geometry.box, scale = style.scale ?? 1, offset = _offset;
+  Matrix4 get _transform => _transformOf(style);
+
+  /// Moves, rotates and scales the box around a point of it, as a [style] says.
+  Matrix4 _transformOf(Style style) {
+    final box = geometry.box;
+    final scale = style.scale ?? 1, offset = _offsetOf(style);
     if (scale == 1 && (style.turns ?? 0) == 0) {
       return Matrix4.translationValues(offset.dx, offset.dy, 0);
     }
@@ -276,7 +283,7 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
       _paintBlur(context, offset);
     } else if ((style.scale ?? 1) == 1 && (style.turns ?? 0) == 0) {
       _transformLayer.layer = null;
-      _paintBlur(context, offset + _offset);
+      _paintBlur(context, offset + _offsetOf(style));
     } else {
       _transformLayer.layer = context.pushTransform(
           needsCompositing, offset, _transform, _paintBlur,
@@ -435,14 +442,29 @@ class RenderStyledBox extends RenderSmoothBox with HoverableBox {
   bool? _couldBeRead;
 
   void _checkReaders() {
+    // Before that, nobody knows where it is.
+    if (!hasSize) return;
     final canBeRead = _canBeRead;
-    if (_couldBeRead == !canBeRead) markNeedsSemanticsUpdate();
+    if (_couldBeRead == canBeRead) return;
     _couldBeRead = canBeRead;
+    markNeedsSemanticsUpdate();
+    if (hasReader && canBeRead) {
+      appear(_drawnWith(style), _drawnWith(animation.target));
+    }
   }
 
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {
-    if (_canBeRead) super.visitChildrenForSemantics(visitor);
+    if (_canBeRead) visitContent(visitor);
+  }
+
+  /// Where the top left and the bottom right corner of the box are drawn. If it
+  /// is upside down, the first one is below the other one.
+  Rect _drawnWith(Style style) {
+    final transform = _transformOf(style), box = geometry.box;
+    final start = MatrixUtils.transformPoint(transform, box.topLeft);
+    final end = MatrixUtils.transformPoint(transform, box.bottomRight);
+    return Rect.fromLTRB(start.dx, start.dy, end.dx, end.dy);
   }
 
   // The pointers.

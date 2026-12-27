@@ -91,6 +91,32 @@ class Bar extends StylePainter {
   int get hashCode => length.hashCode;
 }
 
+/// A box of an app that draws a style on its own.
+///
+/// If it doesn't compile, the interface has something new. Then other packages
+/// don't compile either, so that should be an extension instead.
+class OwnBox implements StyledBox {
+  OwnBox(this.style);
+  @override
+  final Style style;
+  @override
+  Size get size => const Size(20, 10);
+  @override
+  Path get path => Path()..addRect(Offset.zero & size);
+  @override
+  TextDirection? get textDirection => null;
+  @override
+  final double hovered = 0, focused = 0, pressed = 0, dragged = 0;
+  @override
+  final double selected = 0, scrolledUnder = 0, error = 0, disabled = 0;
+  @override
+  final double hidden = 0, value = 0;
+  @override
+  void paintBackground(Canvas canvas) {}
+  @override
+  void paintLines(Canvas canvas) {}
+}
+
 /// Only wants to hear about others of its own kind.
 class Picky extends StylePainter {
   const Picky(this.name);
@@ -318,6 +344,59 @@ void main() {
     expect((box.style.color, box.style.shape), (red, const CircleBorder()));
     expect(box.textDirection, TextDirection.ltr);
     expect(box.path.getBounds(), const Rect.fromLTWH(10, 0, 40, 40));
+  });
+
+  testWidgets('It knows the border, even if that belongs to the shape',
+      (tester) async {
+    const line = BorderSide(width: 2), other = BorderSide(width: 5);
+    for (final (style, expected) in const [
+      (Style(), BorderSide.none),
+      (Style(side: line), line),
+      (Style(shape: StadiumBorder()), BorderSide.none),
+      (Style(shape: StadiumBorder(side: line)), line),
+      (Style(shape: StadiumBorder(side: line), side: other), other),
+      (Style(shape: Border.fromBorderSide(line)), line),
+      // This isn't all around the box.
+      (Style(shape: Border(bottom: line)), BorderSide.none),
+    ]) {
+      final painter = Notes();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+          page(StyledContainer(style: style.copyWith(painter: painter))));
+      expect(painter.boxes.last.side, expected, reason: '$style');
+      expect(OwnBox(style).side, expected, reason: '$style');
+    }
+  });
+
+  testWidgets('The border also belongs to the style if the shape never rests',
+      (tester) async {
+    final painter = Notes();
+    double corner = 5;
+    Future<void> showFrame({BorderSide? side}) async {
+      corner += 0.01;
+      await tester.pumpWidget(page(StyledContainer(
+          style: Style(
+              width: 100,
+              height: 20,
+              side: side,
+              shape: RectangleShapeBorder(
+                  borderRadius: BorderRadius.circular(corner)),
+              painter: painter))));
+      await tester.wait(10);
+    }
+
+    for (int i = 0; i < 20; i++) {
+      await showFrame();
+    }
+    double last = 0;
+    for (int i = 0; i < 100; i++) {
+      await showFrame(side: const BorderSide(width: 2));
+      final box = painter.boxes.last, width = box.side.width;
+      expect(box.style.side, box.side, reason: 'Frame $i');
+      expect(width, inInclusiveRange(last, last + 0.2), reason: 'Frame $i');
+      last = width;
+    }
+    expect(last, greaterThan(1.5));
   });
 
   testWidgets('It draws behind and in front of the content', (tester) async {
