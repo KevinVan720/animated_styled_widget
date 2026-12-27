@@ -240,6 +240,10 @@ class StyleAnimation extends ChangeNotifier {
   Style? get beforeFirst => _beforeFirst;
   Style? _beforeFirst;
 
+  /// Whether the box still does that.
+  bool get isInFirstMotion => _motion == _firstMotion;
+  int? _firstMotion;
+
   /// The number of this motion.
   int get motion => _motion;
   int _motion = 0;
@@ -318,8 +322,18 @@ class StyleAnimation extends ChangeNotifier {
   }
 
   /// Shows the first [style]. If the box comes [from] another one, it waits
-  /// there until somebody tells it to [appear].
+  /// there until somebody tells it to [appear]. As long as it does, both of them
+  /// can still be other ones.
   void start(Style style, {Style? from}) {
+    if (from != null &&
+        isAppearing &&
+        from.looksLike(_from) &&
+        style.looksLike(_to)) {
+      return moveTo(style);
+    }
+    _move
+      ..stop(1)
+      ..isPaused = false;
     if (from == null || from.looksLike(style)) {
       _from = _to = style;
       refresh();
@@ -327,11 +341,16 @@ class StyleAnimation extends ChangeNotifier {
       _beforeFirst = from;
       _move.isPaused = true;
       _go(from, style);
+      _firstMotion = _motion;
     }
   }
 
   /// Whether the box waits with its first motion.
   bool get isAppearing => _move.isPaused;
+
+  /// Whether the box stays where it is although it is on the way. It waits with
+  /// its first motion, or until a page in front of it is gone.
+  bool get standsStill => isAppearing || clock.isRunning && clock.isMuted;
 
   /// Lets the box start with its first motion.
   void appear() => _move.isPaused = false;

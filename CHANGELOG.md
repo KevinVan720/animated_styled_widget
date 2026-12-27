@@ -1,3 +1,11 @@
+## [1.0.0-beta.4] - 12/26/2026
+
+- If a page covers a box that is on its way in another one, the app no longer goes on drawing until the page is gone. That used the battery without anything to see.
+- A box with a `hidden` style always appears. If its space changed before somebody saw it, it could stay invisible.
+- What is around a box that appears grows along with it, also a menu or an `IntrinsicWidth`. Before, that had its full size at once. A text in there has all of its lines from the start.
+- A box that has faded in follows its space at once, like every other box that rests. Before, it glided for a moment when a phone was turned, and cut off its text until then.
+- If a box opens in a menu that can't be as wide as its text, that breaks into lines from the start. Before, some of it was outside of the menu for a few frames.
+
 ## [1.0.0-beta.3] - 12/25/2026
 
 - If keyframes follow an animation that bounces, so do sizes and positions. Before, they stopped at the last frame.

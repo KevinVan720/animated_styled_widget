@@ -35,6 +35,7 @@ class BoxTrace {
   /// Where a box comes from that nobody has seen before.
   BoxTrace.first(BoxGeometry geometry)
       : this(geometry, motion: -1, turns: 0, moment: Moment.end);
+  bool get isFirst => motion < 0;
 
   static BoxGeometry _at(Moment moment, BoxGeometry base, Excess? excess,
       BoxGeometry? speed, Size share,
@@ -95,7 +96,7 @@ class BoxTrace {
 
   /// Whether the [base] is the place that the style gives to the box at each
   /// moment. Otherwise it is the one that it has in the end.
-  final bool isDirect;
+  bool isDirect;
 
   /// What the box had too much of when it started to move. It loses it on its
   /// way, with everything else that moves.
@@ -376,14 +377,31 @@ class BoxTrace {
   BoxGeometry? fit;
 
   /// If the parent only gave back the size that the box had asked for, the box
-  /// is as large as that, whatever its content has done since then.
-  void fitInto(BoxConstraints constraints) {
+  /// is as large as that, whatever its content has done since then. But if the
+  /// box [isNew], it doesn't need more space than it has asked for.
+  void fitInto(BoxConstraints constraints, {required bool isNew}) {
     final Size(:width, :height) = geometry.space;
-    final x = ownsWidth ? constraints.maxWidth - width : 0.0;
-    final y = ownsHeight ? constraints.maxHeight - height : 0.0;
+    final given =
+        isNew ? constraints.constrain(geometry.space) : constraints.biggest;
+    final x = ownsWidth ? given.width - width : 0.0;
+    final y = ownsHeight ? given.height - height : 0.0;
     if (max(x.abs(), y.abs()) < BoxGeometry.visible) return;
-    fit = BoxGeometry.growth(x, y);
-    geometry = geometry.plus(fit!, 1);
+    final alignment = geometry.anchor;
+    // If the box only uncovers its content, that is already as large as it will
+    // be. So it only stays at its place in there.
+    (double, double) contentAlong(double more, double alignment,
+            double Function(Rect rect) lengthOf) =>
+        (lengthOf(geometry.box) - lengthOf(base.box)).abs() >=
+                    BoxGeometry.visible &&
+                (lengthOf(geometry.content) - lengthOf(base.content)).abs() <
+                    BoxGeometry.visible
+            ? (more * (1 + alignment) / 2, 0)
+            : (0, more);
+    final (left, wider) = contentAlong(x, alignment.x, (rect) => rect.width);
+    final (top, higher) = contentAlong(y, alignment.y, (rect) => rect.height);
+    final fit = this.fit = BoxGeometry(Size(x, y), Rect.fromLTWH(0, 0, x, y),
+        Rect.fromLTWH(left, top, wider, higher));
+    geometry = geometry.plus(fit, 1);
   }
 
   /// Whether the content is as large as it wants to be, and not stretched.

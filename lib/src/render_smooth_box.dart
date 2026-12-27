@@ -55,11 +55,30 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     if (starts || _isOnTheWay || !look.hasSameLayoutAs(_look)) {
       _markMoved(goesOn: motion == _motion && turns == _turns);
     }
+    if (motion != _arrived && !animation.isMoving) {
+      _arrived = motion;
+      SchedulerBinding.instance.addPostFrameCallback((_) => _arrive());
+    }
     if (animation.ends == null) _numbers.clear();
     _look = look;
     _motion = motion;
     _turns = turns;
     _checkTime();
+  }
+
+  /// The last motion that is over.
+  int _arrived = 0;
+
+  /// For some motions, such as fading in, nobody has to lay out the box. So all
+  /// that it remembers can still be from the start. But now, it is where its
+  /// style says, unless it still waits for its content.
+  void _arrive() {
+    if (animation.isMoving) return;
+    for (final traces in [_lastPasses, _lastAnswers]) {
+      for (final trace in traces) {
+        if (!trace.isUnderWay) trace.isDirect = true;
+      }
+    }
   }
 
   @override
@@ -76,6 +95,7 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
       SchedulerBinding.instance.cancelFrameCallbackWithId(id);
       _nextFrame = null;
     }
+    _waiting.remove(this);
     _woken = const [];
     super.detach();
   }
@@ -105,6 +125,51 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
         _markMoved();
         _wakeAgain();
       });
+
+  /// Does the same because one of these [boxes] or something in the [content]
+  /// can be somewhere else then.
+  ///
+  /// But if everything that is on the way stands still, the box only waits.
+  /// Otherwise, the app would never stop drawing.
+  void _goOnWith(List<RenderSmoothBox> boxes,
+      [_Movement content = _Movement.none]) {
+    bool isWaiting = content.goesOn;
+    if (!content.standsStill) return _goOn();
+    for (final box in boxes) {
+      final StyleAnimation(:clock, :standsStill) = box.animation;
+      if (box._hasSurprises || clock.isRunning && !clock.isMuted) {
+        return _goOn();
+      }
+      isWaiting = isWaiting || standsStill;
+    }
+    isWaiting ? _wait() : _goOn();
+  }
+
+  /// The boxes that wait for others in them that stand still, for example below
+  /// a page.
+  static final _waiting = Set<RenderSmoothBox>.identity();
+  static bool _isLooking = false;
+
+  /// Lets the box go on after the next frame that the app draws anyway.
+  ///
+  /// Nobody tells it when something changes in there. But without a frame,
+  /// nothing has changed. All boxes that wait do this together, so they never
+  /// go on because of each other.
+  void _wait() {
+    _waiting.add(this);
+    if (_isLooking) return;
+    _isLooking = true;
+    final SchedulerBinding(:addPostFrameCallback) = SchedulerBinding.instance;
+    // The first of these is called after this frame.
+    addPostFrameCallback((_) => addPostFrameCallback((_) {
+          _isLooking = false;
+          final boxes = [..._waiting];
+          _waiting.clear();
+          for (final box in boxes) {
+            box._goOn();
+          }
+        }));
+  }
 
   // What the box knows about its content.
 
@@ -267,6 +332,11 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     _checkTime();
     if (_isCounting) return;
     _isCounting = true;
+    if (animation.isAppearing) {
+      // Until somebody has seen the box, it is always as if it was new.
+      _shown = null;
+      _lastPasses.clear();
+    }
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _isCounting = false;
       // What it has said before stays true until something tells the parent to
@@ -283,6 +353,8 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
       }
       _takeOver(_lastAnswers, _answers, change);
       _movementsFor.clear();
+      // Everything that boxes do is about one frame.
+      _movement = _contentInFrame = _Movement.none;
     });
   }
 
@@ -305,6 +377,29 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
 
   /// What the last frame has shown.
   BoxTrace? _shown;
+
+  /// Where the box starts if it appears, or null if somebody has already seen
+  /// it. This asks where it [isBefore] with a style.
+  BoxTrace? _start(BoxGeometry Function(Style style) isBefore) =>
+      switch (animation.beforeFirst) {
+        final style? when _shown == null => BoxTrace.first(isBefore(style)),
+        _ => null,
+      };
+
+  BoxGeometry _placeBefore(Style style, BoxConstraints constraints,
+      {bool isDry = false}) {
+    final (width, height) = _firstAnswersIn(constraints, isDry: isDry);
+    final room = _roomWith(constraints,
+        width: _lengthOf(Axis.horizontal, width, isDry: isDry),
+        height: _lengthOf(Axis.vertical, height, isDry: isDry));
+    final open = _plan(animation.goal ?? this.style, room);
+    final plan = _plan(style, constraints, open: open);
+    // If there is something larger beside a closed box, its parent keeps it
+    // open. But the content doesn't notice that.
+    final closed = _plan(style, constraints.loosen(), open: open);
+    return plan.place(_sizeOfContent(closed.closes ? closed : plan, _Reason.end,
+        isDry: isDry));
+  }
 
   /// The one of these [answers] that was given for this [reason], or for the
   /// one that is most like it.
@@ -432,7 +527,7 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     invokeLayoutCallback<BoxConstraints>((_) => _wake(boxes));
     if (!_wasAsked) return;
     _woken = boxes;
-    _goOn();
+    _goOnWith([this, ...boxes]);
   }
 
   /// Lets everything from here to these [boxes] be laid out again, if they are
@@ -585,6 +680,24 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
 
   /// What the boxes did that were laid out last, if they aren't in each other.
   static _Movement _movement = _Movement.none;
+
+  /// What the content of this box did in this frame, each time that it was laid
+  /// out or asked for something.
+  _Movement _contentInFrame = _Movement.none;
+
+  /// What this box did in a [trace], after its content did what [_movement]
+  /// says.
+  _Movement _ownMovement(BoxTrace trace, Offset way,
+      {Offset rest = Offset.zero, bool startsAnew = false}) {
+    final content = _movement;
+    if (content.goesOn) _contentInFrame += content;
+    return _Movement(way,
+        goesOn: trace.goesOn,
+        rest: rest,
+        startsAnew: startsAnew,
+        box: trace.isOnTheWay ? this : null,
+        first: content.ifGoesOn);
+  }
 
   /// How much the width and the height of this box have changed since the
   /// [last] trace, without anything that has suddenly changed.
@@ -1004,10 +1117,14 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
   ///
   /// If something has suddenly changed, the box asks for less than what its
   /// content already needs. Then it can also get a bit more, and still not
-  /// enough.
-  BoxTrace? _ownAnswer(
-      double length, _Question a, _Question b, bool didBefore) {
+  /// enough. So it is if the box appears beside something larger.
+  BoxTrace? _ownAnswer(Axis axis, double length, {required bool didBefore}) {
     if (_answers.isEmpty || !length.isFinite) return null;
+    final isNew = animation.isInFirstMotion && _isGivenBack(axis);
+    final (a, b) = switch (axis) {
+      Axis.horizontal => (_Question.minWidth, _Question.maxWidth),
+      Axis.vertical => (_Question.minHeight, _Question.maxHeight),
+    };
     BoxTrace? nearest;
     double least = double.infinity;
     // Both answers can be the same for a while, although they go to different
@@ -1025,7 +1142,7 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
       final rest = (length - asked).abs();
       if (rest < least - 1e-6 &&
           (rest < BoxGeometry.visible ||
-              answer.surprises.isNotEmpty &&
+              (answer.surprises.isNotEmpty || isNew) &&
                   length > asked &&
                   length < answer.base.space.width)) {
         nearest = answer;
@@ -1053,9 +1170,9 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
   }
 
   BoxTrace? _ownWidth(double width, {bool didBefore = false}) =>
-      _ownAnswer(width, _Question.minWidth, _Question.maxWidth, didBefore);
+      _ownAnswer(Axis.horizontal, width, didBefore: didBefore);
   BoxTrace? _ownHeight(double height, {bool didBefore = false}) =>
-      _ownAnswer(height, _Question.minHeight, _Question.maxHeight, didBefore);
+      _ownAnswer(Axis.vertical, height, didBefore: didBefore);
 
   /// Whether the box has just come to a limit of its parent, which now gives it
   /// this [length] instead of what it has asked for.
@@ -1084,16 +1201,20 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
   /// An [IntrinsicWidth] can't be wider than its own parent lets it be. If the
   /// box didn't know that, its text would be in one line on the way to there,
   /// and only break in the end.
-  double _lengthWithin(Axis axis, double length) {
+  double _lengthWithin(Axis axis, double length, {required bool isDry}) {
     (double, double) of(BoxConstraints constraints) => switch (axis) {
           Axis.horizontal => (constraints.minWidth, constraints.maxWidth),
           Axis.vertical => (constraints.minHeight, constraints.maxHeight),
         };
+    // While the box is laid out, it knows its own constraints, and so does
+    // everything around it. But a question can come before that.
+    bool isLaidOut(RenderBox box) => !isDry || box.hasSize;
+    if (!isLaidOut(this)) return length;
     final own = of(constraints).$2;
     // How much of its length the widgets in between keep, like a padding.
     double kept = 0;
     RenderObject? node = parent;
-    while (node is RenderBox && node.hasSize) {
+    while (node is RenderBox && isLaidOut(node)) {
       final (least, most) = of(node.constraints);
       // On the way, both can also be the same except for a rounding error.
       if (most - least >= BoxGeometry.visible) {
@@ -1111,12 +1232,20 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     return length;
   }
 
+  /// The length that the box really gets in the end if its parent gives back
+  /// this [answer].
+  double? _lengthOf(Axis axis, BoxTrace? answer,
+          {int? end, required bool isDry}) =>
+      answer == null
+          ? null
+          : _lengthWithin(axis, answer.lengthAt(end), isDry: isDry);
+
   /// Whether the next [IntrinsicWidth] or [IntrinsicHeight] around the box has
   /// only one length along this [axis] to choose from. Then it can't give the
   /// box what that asks for.
-  bool _isParentTold(Axis axis) {
+  bool _isParentTold(Axis axis, {required bool isDry}) {
     RenderObject? node = parent;
-    while (node is RenderBox && node.hasSize) {
+    while (node is RenderBox && (!isDry || node.hasSize)) {
       final BoxConstraints(:minWidth, :maxWidth, :minHeight, :maxHeight) =
           node.constraints;
       final (rest, givesBack) = switch (axis) {
@@ -1131,22 +1260,39 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
   }
 
   /// The answers that the parent only gives back with these [constraints], if
-  /// the box is somewhere else than in the [last] frame.
+  /// there were none before.
+  (BoxTrace? width, BoxTrace? height) _firstAnswersIn(
+          BoxConstraints constraints,
+          {required bool isDry}) =>
+      _answers.isEmpty
+          ? (null, null)
+          : (
+              _isParentTold(Axis.horizontal, isDry: isDry)
+                  ? null
+                  : _ownWidth(constraints.maxWidth),
+              _isParentTold(Axis.vertical, isDry: isDry)
+                  ? null
+                  : _ownHeight(constraints.maxHeight)
+            );
+
+  /// The same, if the box is somewhere else than in the [last] frame.
   (BoxTrace? width, BoxTrace? height) _ownAnswersIn(
       BoxConstraints constraints, BoxTrace? last,
-      {required bool asksAnew}) {
+      {required bool asksAnew, required bool isDry}) {
     if (_answers.isEmpty) return (null, null);
-    final isOnTheWay = last != null && last.isOnTheWay;
+    if (last == null || last.isFirst) {
+      return _firstAnswersIn(constraints, isDry: isDry);
+    }
     BoxTrace? width = _ownWidth(constraints.maxWidth,
-        didBefore: isOnTheWay && last.ownsWidth);
+        didBefore: last.isOnTheWay && last.ownsWidth);
     BoxTrace? height = _ownHeight(constraints.maxHeight,
-        didBefore: isOnTheWay && last.ownsHeight);
-    if (last == null) return (width, height);
+        didBefore: last.isOnTheWay && last.ownsHeight);
     // If something else tells the parent how large it is, that can also be the
     // same as the answer only for a moment. So it has to be from the start.
     final isSameMotion = last.motion == animation.motion;
     bool isMeant(BoxTrace answer, Axis axis) =>
-        !isSameMotion || answer.reason == _reason && !_isParentTold(axis);
+        !isSameMotion ||
+        answer.reason == _reason && !_isParentTold(axis, isDry: isDry);
     if (width != null && !last.ownsWidth && !isMeant(width, Axis.horizontal)) {
       width = null;
     }
@@ -1235,13 +1381,11 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
   BoxTrace _followLayout(BoxTrace? last, BoxConstraints constraints,
       {required bool asksAnew, bool isDry = false}) {
     final (ownWidth, ownHeight) =
-        _ownAnswersIn(constraints, last, asksAnew: asksAnew);
+        _ownAnswersIn(constraints, last, asksAnew: asksAnew, isDry: isDry);
     final ownsWidth = ownWidth != null, ownsHeight = ownHeight != null;
-    double? lengthOf(BoxTrace? answer, Axis axis, int? end) =>
-        answer == null ? null : _lengthWithin(axis, answer.lengthAt(end));
     BoxConstraints roomAt(int? end) => _roomWith(constraints,
-        width: lengthOf(ownWidth, Axis.horizontal, end),
-        height: lengthOf(ownHeight, Axis.vertical, end));
+        width: _lengthOf(Axis.horizontal, ownWidth, end: end, isDry: isDry),
+        height: _lengthOf(Axis.vertical, ownHeight, end: end, isDry: isDry));
     final room = roomAt(null), ends = animation.ends;
     final rooms =
         ends == null ? null : [for (int i = 0; i < ends.length; i++) roomAt(i)];
@@ -1328,20 +1472,12 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
       last = _findSimilarPass(number);
       last?.wasOnlyAsked = true;
     }
-    last ??= _shown;
-    if (last == null) {
-      if (animation.beforeFirst case final before?) {
-        final plan = _plan(before, constraints,
-            open: _plan(animation.goal ?? style, constraints));
-        last = BoxTrace.first(
-            plan.place(_sizeOfContent(plan, _Reason.end, isDry: false)));
-      }
-    }
+    last ??= _shown ?? _start((style) => _placeBefore(style, constraints));
 
     _atEnds = null;
     final trace =
         _followLayout(last, constraints, asksAnew: own == null || _isAskedAnew);
-    trace.fitInto(constraints);
+    trace.fitInto(constraints, isNew: animation.isInFirstMotion);
     final goal = animation.goal, now = _plan(style, trace.room);
     final plan = goal == null ? now : _plan(goal, trace.room);
     trace.fade(last, _atEnds ?? [(plan, trace.base.box.size)]);
@@ -1397,11 +1533,17 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
       ..reason = _reason
       ..number = number);
     _movement = others +
-        _Movement(last == null ? Offset.zero : _movementSince(last, trace),
-            goesOn: trace.goesOn, rest: rest);
-    // The parent also has to ask again if it got an answer from the way.
-    _isOnTheWay = _isAnyOnTheWay(_passes) || _isAnyOnTheWay(_answers);
-    if (_isAnyBehind(_passes) || _isAnyBehind(_answers)) _goOn();
+        _ownMovement(
+            trace, last == null ? Offset.zero : _movementSince(last, trace),
+            rest: rest);
+    // The parent also has to ask again if it got an answer from the way, even
+    // if that was in another frame.
+    _isOnTheWay = _isAnyOnTheWay(_passes) ||
+        _isAnyOnTheWay(_answers) ||
+        _change == _Change.none && _isAnyOnTheWay(_lastAnswers);
+    if (_isAnyBehind(_passes) || _isAnyBehind(_answers)) {
+      _goOnWith([this], _contentInFrame);
+    }
     _geometry = trace.geometry;
     _visibility = trace.visibility;
     _latest = trace;
@@ -1425,6 +1567,12 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     }
     return false;
   }
+
+  /// Whether something has suddenly changed on the way. The box gets used to
+  /// that in any case, also if its animation stands still.
+  bool get _hasSurprises =>
+      _passes.any((pass) => pass.surprises.isNotEmpty) ||
+      _answers.any((answer) => answer.surprises.isNotEmpty);
 
   /// Whether one of these [traces] isn't where it should be, although no style
   /// moves the box there.
@@ -1451,8 +1599,8 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     if (isTight && box._isOnTheWay && !box.constraints.isSatisfiedBy(size)) {
       // The other box isn't as large as it has been told to be yet. Nobody
       // tells this one when that changes, because there is only one size.
-      _woken = [..._woken, box];
-      _goOn();
+      if (!_woken.contains(box)) _woken = [..._woken, box];
+      _goOnWith([box]);
     }
     return size;
   }
@@ -1704,6 +1852,8 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
   /// [constraints].
   BoxTrace? _findSimilarAnswer(_Question question, BoxConstraints constraints,
       {required int reason}) {
+    // See [_countFrame].
+    if (animation.isAppearing) return null;
     BoxTrace? best;
     int least = 0;
     double nearest = 0;
@@ -1725,9 +1875,11 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
   /// Answers a [question] of the parent before the box is laid out.
   ///
   /// The parent can ask the same one several times in a frame, with other
-  /// [constraints] each time.
+  /// [constraints] each time. If the box has just appeared, this also asks what
+  /// the answer [wasBefore].
   BoxGeometry _answer(_Question question, BoxConstraints constraints,
-      BoxTrace Function(BoxTrace? last, bool asksAnew) answer) {
+      BoxTrace Function(BoxTrace? last, bool asksAnew) answer,
+      {required BoxGeometry Function(Style style) wasBefore}) {
     _countFrame();
     _wasAsked = true;
     final others = _answersTo(question);
@@ -1737,14 +1889,14 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
     final similar = _findSimilarAnswer(question, constraints, reason: _reason);
     final own = similar?.reason == _reason ? similar : null;
     final last = similar ??
-        (question == _Question.layout ? _passes.lastOrNull ?? _shown : null);
+        (question == _Question.layout ? _passes.lastOrNull ?? _shown : null) ??
+        _start(wasBefore);
     final (trace, movement) = _countMovement(() {
       final trace = answer(last, own == null || _isAskedAnew)
         ..goOnAfter(last, contentGoesOn: _movement.goesOn)
         ..contentGoesOn = _movement.goesOn;
-      _movement = _Movement(
-          own == null ? Offset.zero : _movementSince(own, trace),
-          goesOn: trace.goesOn,
+      _movement = _ownMovement(
+          trace, own == null ? Offset.zero : _movementSince(own, trace),
           startsAnew: trace.startsAnew);
       return trace;
     });
@@ -1755,6 +1907,8 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
         ..constraints = constraints
         ..reason = _reason
         ..number = number);
+    // The parent doesn't have to lay out the box after that.
+    if (trace.isOnTheWay) _isOnTheWay = true;
     return trace.geometry;
   }
 
@@ -1770,11 +1924,15 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
               minHeight: constraints.hasInfiniteHeight ? 0 : null)
           : constraints;
 
-  BoxGeometry _dryLayout(BoxConstraints constraints) => _answer(
-      _Question.layout,
-      constraints,
-      (last, asksAnew) => _followLayout(last, _withEnd(constraints),
-          asksAnew: asksAnew, isDry: true));
+  BoxGeometry _dryLayout(BoxConstraints constraints) {
+    final room = _withEnd(constraints);
+    return _answer(
+        _Question.layout,
+        constraints,
+        (last, asksAnew) =>
+            _followLayout(last, room, asksAnew: asksAnew, isDry: true),
+        wasBefore: (style) => _placeBefore(style, room, isDry: true));
+  }
 
   @override
   @protected
@@ -1941,7 +2099,7 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
                 Rect.zero));
     List<BoxGeometry>? lengths;
     return _answer(question, BoxConstraints(maxWidth: extent),
-        (last, asksAnew) {
+            (last, asksAnew) {
       final starts = last != null && last.motion != animation.motion;
       final start = starts ? _startOf(last, axis) : last?.start;
       final trace = _follow(
@@ -1980,7 +2138,9 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
         ..start = isNew
             ? (length: trace.at(moment).space.width, isLess: start.isLess)
             : start;
-    }).space.width;
+    }, wasBefore: (style) => measure(style, _Reason.end, Questions()))
+        .space
+        .width;
   }
 
   @override
@@ -2045,7 +2205,12 @@ enum _Change {
 /// What boxes did in a frame.
 class _Movement {
   const _Movement(this.way,
-      {required this.goesOn, this.rest = Offset.zero, this.startsAnew = false});
+      {required this.goesOn,
+      this.rest = Offset.zero,
+      this.startsAnew = false,
+      this.box,
+      this.first,
+      this.second});
 
   static const none = _Movement(Offset.zero, goesOn: false);
 
@@ -2063,6 +2228,29 @@ class _Movement {
   /// See [BoxTrace.startsAnew].
   final bool startsAnew;
 
+  /// The box that this is about, if it is on its own way, and the movements that
+  /// are a part of this one.
+  final RenderSmoothBox? box;
+  final _Movement? first, second;
+
+  /// This, if there is anything in it that isn't over yet.
+  _Movement? get ifGoesOn => goesOn ? this : null;
+
+  /// Whether everything that [goesOn] here stands still at the moment.
+  bool get standsStill {
+    // There can be thousands of them, so this isn't recursive.
+    final parts = [if (goesOn) this];
+    while (parts.isNotEmpty) {
+      final _Movement(:box, :first, :second) = parts.removeLast();
+      if (box != null && (!box.animation.standsStill || box._hasSurprises)) {
+        return false;
+      }
+      if (first != null) parts.add(first);
+      if (second != null) parts.add(second);
+    }
+    return true;
+  }
+
   _Movement operator +(_Movement other) {
     if (identical(other, none)) return this;
     double farther(double a, double b) => a.abs() > b.abs() ? a : b;
@@ -2070,7 +2258,9 @@ class _Movement {
         goesOn: goesOn || other.goesOn,
         rest: Offset(
             farther(rest.dx, other.rest.dx), farther(rest.dy, other.rest.dy)),
-        startsAnew: startsAnew || other.startsAnew);
+        startsAnew: startsAnew || other.startsAnew,
+        first: ifGoesOn,
+        second: other.ifGoesOn);
   }
 }
 

@@ -349,10 +349,11 @@ class _StyledContainerState extends State<StyledContainer>
       ..level = _level
       ..isHidden = widget.hidden;
     final style = _styleFor(hidden: widget.hidden);
-    if (_hasStarted) {
+    // As long as nobody has seen the box, it doesn't have to move anywhere. But
+    // whoever hides it doesn't want to wait for that.
+    if (_hasStarted && (widget.hidden || !_animation.isAppearing)) {
       _animation.moveTo(style,
           isDragged: widget.states.contains(WidgetState.dragged));
-      // Whoever hides the box doesn't want to wait until somebody sees it.
       if (widget.hidden) _animation.appear();
     } else {
       final appears =
