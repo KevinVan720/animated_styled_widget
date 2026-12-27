@@ -9,7 +9,7 @@ and press, and animations that follow the time, your scrolling, or anything else
 Version 1 is still a beta, so you have to ask for it:
 
 ```sh
-flutter pub add "animated_styled_widget:^1.0.0-beta.3"
+flutter pub add "animated_styled_widget:^1.0.0-beta.4"
 ```
 
 Do you come from version 0.5? See
