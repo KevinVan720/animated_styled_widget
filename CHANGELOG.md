@@ -1,3 +1,9 @@
+## [1.0.0-beta.5] - 12/27/2026
+
+- A `StylePainter` can ask for the border of the box with `box.side`. Before, it only had `box.style.side`, and that lost the border if the shape of the box changed again and again on its way.
+- `StyleTimeline.view()` and `StyleTrigger.visible()` know where a box is without its keyframes, also if those change its size and the parent keeps the middle or the end of the box in its place. A `Center` does that, for example, and so does a chat that starts at its end. Before, such a box was up to half of its growth ahead or behind.
+- A screen reader finds a box in the right order after it has moved. If one came in from below, it was read after what is below it for as long as it was there, because Flutter only sorts what is new on a page. In a browser, the order stays as it is if the box or what it has moved over has the focus. It would lose that otherwise.
+
 ## [1.0.0-beta.4] - 12/26/2026
 
 - If a page covers a box that is on its way in another one, the app no longer goes on drawing until the page is gone. That used the battery without anything to see.

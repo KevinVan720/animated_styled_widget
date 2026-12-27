@@ -400,7 +400,7 @@ ShapeBorder? _withSide(ShapeBorder? shape, BorderSide? side) {
 }
 
 /// The border of a shape, if it is the same all along its outline.
-BorderSide _sideOf(ShapeBorder? shape) => switch (shape) {
+BorderSide sideOf(ShapeBorder? shape) => switch (shape) {
       OutlinedBorder(:final side) => side,
       BoxBorder(isUniform: true, :final top) => top,
       _ => BorderSide.none,
@@ -408,11 +408,11 @@ BorderSide _sideOf(ShapeBorder? shape) => switch (shape) {
 
 /// Whether a shape draws lines of its own.
 bool hasLines(ShapeBorder? shape) =>
-    _sideOf(shape).style != BorderStyle.none ||
+    sideOf(shape).style != BorderStyle.none ||
     shape is BoxBorder && !shape.isUniform ||
     shape is RoundedRectangleShapeBorder && shape.borderSides != null;
 
-/// Whether there is more to the border of a shape than [_sideOf], for example
+/// Whether there is more to the border of a shape than [sideOf], for example
 /// only a line on the left. It is also true if nobody knows.
 bool _isSpecial(ShapeBorder? shape) => switch (shape) {
       MorphShapeBorder(:final begin, :final end) =>
@@ -420,11 +420,24 @@ bool _isSpecial(ShapeBorder? shape) => switch (shape) {
       RoundedRectangleShapeBorder(:final borderSides) => borderSides != null,
       BoxBorder(:final isUniform) => !isUniform,
       null || MorphableShapeBorder() => false,
-      _ => !const [
+      OutlinedBorder() => !const [
           RoundedRectangleBorder, StadiumBorder, CircleBorder, //
           StarBorder, BeveledRectangleBorder, ContinuousRectangleBorder,
         ].contains(shape.runtimeType),
+      _ => !_canChangeSide(shape),
     };
+
+/// Whether a morph from this [shape] can get another border on the way.
+///
+/// If a shape changes with every frame, only a picture is left of where its
+/// morph comes from. That one doesn't say anything about its border. But if
+/// there is more to it, both borders have to fade, so the morph starts anew.
+bool _canChangeSide(ShapeBorder shape) {
+  final morph = MorphShapeBorder(begin: shape, end: shape, t: 0);
+  final between = MorphShapeBorder.lerp(
+      morph, morph.copyWith(side: const BorderSide()), 0.5);
+  return between is MorphShapeBorder && between.begin == shape;
+}
 
 /// Whether one of the styles has a side, and the shape of the other one draws
 /// something that isn't one. On the way, the side belongs to its shape then, so
@@ -438,7 +451,7 @@ bool _shapeTakesSide(Style a, Style b) =>
 BorderSide? _lerpOwnSide(Style a, Style b, double t) =>
     a.side == null && b.side == null || _shapeTakesSide(a, b)
         ? null
-        : _lerpSides(a.side ?? _sideOf(a.shape), b.side ?? _sideOf(b.shape), t);
+        : _lerpSides(a.side ?? sideOf(a.shape), b.side ?? sideOf(b.shape), t);
 
 BorderSide? _lerpSides(BorderSide? a, BorderSide? b, double t) {
   if (a == b) return b;

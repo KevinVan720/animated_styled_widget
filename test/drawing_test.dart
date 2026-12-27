@@ -378,8 +378,9 @@ void main() {
       }
     });
 
+    // With a screen reader, there is one more layout when it starts.
     testWidgets('keeps the layer while something else moves it',
-        (tester) async {
+        semanticsEnabled: false, (tester) async {
       int inside = 0;
       final song = ValueNotifier(0.0);
       addTearDown(song.dispose);

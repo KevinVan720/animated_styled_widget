@@ -35,7 +35,13 @@ class ExamplePage extends StatelessWidget {
                       for (final child in children)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 16),
-                          child: child,
+                          // Otherwise, a screen reader would read all texts of
+                          // the page at once.
+                          child: Semantics(
+                            container: true,
+                            explicitChildNodes: true,
+                            child: child,
+                          ),
                         ),
                     ],
                   ),
@@ -56,6 +62,10 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 8),
-        child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+        child: Semantics(
+          header: true,
+          headingLevel: 2,
+          child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+        ),
       );
 }

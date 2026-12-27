@@ -281,6 +281,60 @@ void main() {
       }
     });
 
+    testWidgets('is the same if its parent keeps the middle where it is',
+        (tester) async {
+      Widget inPage(Widget box, {required bool reverse}) => page(SizedBox(
+          height: 600,
+          child: ListView(controller: controller, reverse: reverse, children: [
+            const SizedBox(height: 1000),
+            box,
+            const SizedBox(height: 1000)
+          ])));
+      const box = StyledContainer(
+        key: Key('box'),
+        style: Style(height: 100, motion: linear),
+        animations: [
+          Keyframes([Style(height: 0), Style(height: 300)],
+              timeline: StyleTimeline.view()),
+          Keyframes(turning, timeline: StyleTimeline.view()),
+        ],
+      );
+      for (final (name, child, before) in <(String, Widget, double)>[
+        ('nothing', box, 0),
+        ('a page', const SizedBox(height: 400, child: Center(child: box)), 150),
+        (
+          'a row',
+          const SizedBox(
+              height: 400, child: Row(children: [Expanded(child: box)])),
+          150
+        ),
+        (
+          'another box',
+          const StyledContainer(
+              style: Style(height: 400, childAlignment: Alignment.center),
+              child: box),
+          150
+        ),
+      ]) {
+        for (final reverse in [false, true]) {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(inPage(child, reverse: reverse));
+          // Without its keyframes, it has 100 of the 600 pixels.
+          for (final expected in [0.0, 0.25, 0.5, 0.75, 1.0]) {
+            await scroll(tester, 400 + before + 700 * expected);
+            await tester.pump();
+            expect(
+                progress(
+                    tester, find.byKey(const Key('box'), skipOffstage: false)),
+                near(expected),
+                reason: '$name, $reverse');
+            expect(tester.binding.hasScheduledFrame, isFalse,
+                reason: '$name, $reverse');
+          }
+        }
+      }
+    });
+
     testWidgets('never takes a box away that is already there', (tester) async {
       const key = GlobalObjectKey('box');
       Widget build(

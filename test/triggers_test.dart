@@ -167,6 +167,35 @@ void main() {
       }
     });
 
+    testWidgets('it can also open at the end of a chat', (tester) async {
+      // Here, the closed box is at the bottom, and opens to the top.
+      await tester.pumpWidget(page(ListView(
+          reverse: true,
+          padding: const EdgeInsets.all(20),
+          children: const [
+            StyledContainer(
+              key: box,
+              style: Style(height: 100),
+              animations: [
+                Keyframes([Style(height: 0), Style()],
+                    trigger: StyleTrigger.visible(fraction: 1),
+                    timeline: StyleTimeline.time(Duration(milliseconds: 200)),
+                    curve: Curves.linear)
+              ],
+            ),
+            SizedBox(height: 1000),
+          ])));
+      final heights = <double>[];
+      for (int i = 0; i < 5; i++) {
+        await tester.wait(50);
+        heights.add(tester.getSize(find.byKey(box)).height);
+      }
+      expect(heights, [
+        for (final height in [0, 25, 50, 75, 100]) closeTo(height, 26)
+      ]);
+      expect(heights.last, 100);
+    });
+
     testWidgets('what follows something can wait for that, too',
         (tester) async {
       Widget build(StyleTrigger trigger) => list(StyledContainer(

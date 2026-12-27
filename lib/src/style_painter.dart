@@ -1,4 +1,5 @@
 import 'package:animated_styled_widget/src/style.dart';
+import 'package:animated_styled_widget/src/style_property.dart' show sideOf;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -194,4 +195,16 @@ abstract interface class StyledBox {
 
   /// Draws the border and the outline of the style.
   void paintLines(Canvas canvas);
+
+  // Other packages have boxes of their own, and those don't compile if there is
+  // something new in here. So that has to go into an extension.
+}
+
+/// Finds the border of a [StyledBox].
+extension StyledBoxBorder on StyledBox {
+  /// The border of the box, or [BorderSide.none] if it doesn't have one.
+  ///
+  /// This is the side of the [style] or, if that has none, the one of its
+  /// shape.
+  BorderSide get side => style.side ?? sideOf(style.shape);
 }

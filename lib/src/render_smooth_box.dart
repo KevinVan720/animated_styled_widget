@@ -2,6 +2,7 @@ import 'dart:math' show max, min;
 
 import 'package:animated_styled_widget/src/box_geometry.dart';
 import 'package:animated_styled_widget/src/box_trace.dart';
+import 'package:animated_styled_widget/src/growing_box.dart';
 import 'package:animated_styled_widget/src/look.dart';
 import 'package:animated_styled_widget/src/style.dart';
 import 'package:animated_styled_widget/src/style_animation.dart';
@@ -16,7 +17,8 @@ import 'package:flutter/scheduler.dart';
 /// isn't always a style between two others that says how large the box is on
 /// the way. It finds out where it moves to instead, and gets there from where
 /// it was in the last frame.
-abstract class RenderSmoothBox extends RenderShiftedBox {
+abstract class RenderSmoothBox extends RenderShiftedBox
+    implements GrowingBoxParent {
   RenderSmoothBox({
     required this.animation,
     required TextDirection? textDirection,
@@ -1611,11 +1613,33 @@ abstract class RenderSmoothBox extends RenderShiftedBox {
   /// keyframes.
   Rect get restingPlace {
     final latest = _latest;
-    return latest == null
-        ? Rect.zero
-        : _plan(animation.target, latest.room)
-            .place(latest.base.content.size)
-            .box;
+    if (latest == null) return Rect.zero;
+    final BoxGeometry(:space, :box) =
+        _plan(animation.target, latest.room).place(latest.base.content.size);
+    // With another size, its parent can put it somewhere else, too.
+    return box.translate(
+        moveOfGrowingBox(this, space.width - size.width, Axis.horizontal),
+        moveOfGrowingBox(this, space.height - size.height, Axis.vertical));
+  }
+
+  @override
+  (double, double) fitGrowingChild(double growth, Axis axis) {
+    final room = _latest?.room, content = child?.size;
+    if (room == null || content == null) return (0, 0);
+    final isWide = axis == Axis.horizontal;
+    final plan = _plan(animation.target, room);
+    (double, double) fit(Size content) {
+      final BoxGeometry(:space, :box, content: place) = plan.place(content);
+      return isWide
+          ? (box.left + place.left, space.width)
+          : (box.top + place.top, space.height);
+    }
+
+    final (start, length) = fit(content);
+    final (nextStart, nextLength) = fit(isWide
+        ? Size(content.width + growth, content.height)
+        : Size(content.width, content.height + growth));
+    return (nextStart - start, nextLength - length);
   }
 
   /// What the content is told while the box isn't where its style wants it to
