@@ -6,10 +6,8 @@ and press, and animations that follow the time, your scrolling, or anything else
 
 <img src="https://raw.githubusercontent.com/KevinVan720/animated_styled_widget/main/screenshots/demo.webp" width="760" alt="A box turns from a button into a card with a gradient, a speech bubble, a star and a ring. Next to it, buttons react to a mouse, and answers open below their questions.">
 
-Version 1 is still a beta, so you have to ask for it:
-
 ```sh
-flutter pub add "animated_styled_widget:^1.0.0-beta.6"
+flutter pub add animated_styled_widget
 ```
 
 Do you come from version 0.5? See
