@@ -133,7 +133,14 @@ class Course {
   void _goOn(Duration now) {
     final simulation = _simulation;
     if (simulation == null || isPaused) return;
-    seconds = (now - (_start ??= _startFor(now))).inMicroseconds / 1e6;
+    final time = (now - (_start ??= _startFor(now))).inMicroseconds / 1e6;
+    if (time < seconds) {
+      // The clock of the device has been set back. A spring that runs backwards
+      // would soon be far away, so this waits and goes on from here.
+      _start = _startFor(now);
+    } else {
+      seconds = time;
+    }
     value = simulation.x(seconds);
     if (simulation.isDone(seconds)) stop();
   }
