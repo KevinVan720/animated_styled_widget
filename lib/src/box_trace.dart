@@ -79,6 +79,14 @@ class BoxTrace {
   /// a question, too, if there is another one with the same [reason].
   bool wasOnlyAsked = false;
 
+  /// Whether the box has been laid out in other frames since then, but not for
+  /// this [reason].
+  bool isOld = false;
+
+  /// Whether this doesn't say any more where the box is with these [next]
+  /// constraints.
+  bool isOutdatedFor(BoxConstraints next) => isOld && next != constraints;
+
   /// Where the box is.
   BoxGeometry geometry;
 

@@ -1448,6 +1448,40 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
   });
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+        'A box stays where it is if something in it gets a box of its own, '
+        '${direction.name}', (tester) async {
+      Widget boxes({required bool hasNew}) {
+        const content = Center(child: Marker(Size(20, 20)));
+        return Directionality(
+          textDirection: direction,
+          child: StyledContainer(
+            // The new one isn't laid out yet when this one is, because nothing
+            // between them has another size.
+            style: Style(textStyle: TextStyle(fontSize: hasNew ? 20 : 14)),
+            child: IgnorePointer(
+              ignoring: false,
+              child: RepaintBoundary(
+                child: hasNew
+                    ? const StyledContainer(
+                        style: Style(color: Color(0xFFFFFFFF)), child: content)
+                    : content,
+              ),
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(boxes(hasNew: false));
+      await tester.pumpWidget(boxes(hasNew: true));
+      for (int i = 0; i < 5; i++) {
+        expect(tester.getCenter(find.byType(Marker)), const Offset(400, 300));
+        await tester.wait(100);
+      }
+    });
+  }
 }
 
 /// Counts how often it is laid out.
