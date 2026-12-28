@@ -1,3 +1,66 @@
+## [1.0.0] - 12/27/2026
+
+A new start, now stable: there is one widget, `StyledContainer`, and it moves smoothly from
+any style to any other one. The README tells you
+[how to move from version 0.5](https://github.com/KevinVan720/animated_styled_widget#moving-from-version-05),
+and `dart fix --apply` does a part of it for you.
+
+```dart
+// Version 0.5
+AnimatedStyledContainer(
+  duration: const Duration(milliseconds: 300),
+  style: Style(
+    width: 200.toPXLength,
+    alignment: Alignment.center,
+    backgroundDecoration: BoxDecoration(color: isOn ? Colors.teal : Colors.grey),
+    shapeBorder: RectangleShapeBorder(
+      borderRadius: DynamicBorderRadius.all(DynamicRadius.circular(8.toPXLength)),
+    ),
+  ),
+  child: const Text('Hello'),
+)
+
+// Version 1
+StyledContainer(
+  style: Style(
+    width: 200,
+    selfAlignment: Alignment.center,
+    color: isOn ? Colors.teal : Colors.grey,
+    shape: RectangleShapeBorder(borderRadius: BorderRadius.circular(8)),
+  ),
+  child: const Text('Hello'),
+)
+```
+
+**New**
+
+- A box can move between sizes that depend on its content. For example, an answer opens smoothly if its `height` goes from 0 to nothing.
+- If the style changes again while the box is still on its way, it goes on from what you see, and takes its speed along. A box that you drag and let go of has the speed of your finger.
+- Styles for `hovered`, `focused`, `pressed`, `dragged`, `selected`, `scrolledUnder`, `error`, `disabled` and `hidden`. The box notices the first three itself, and other widgets can tell it their states with `StyledContainer.controlled`.
+- Springs, which can also bounce. Every style can have its own `motion`.
+- `Keyframes` for everything that isn't a change from one state to another one. A trigger starts them: that somebody can see the box, a state, a tap, another value, or anything with listeners. Then they follow a timeline: the time, once or again and again, the way of the box through a list, a scroll position, an animation of your own, or anything with listeners. A box can play any number of them at the same time.
+- A `StylePainter` draws what a style can't describe, and moves together with everything else.
+- `RestingTextStyle.of(context)` tells a widget where the texts around it are going, so that it doesn't have to be built again in every frame while they fade to another color.
+- Every shape of Flutter, and every one of your own, morphs into every other one.
+- `minWidth`, `maxWidth`, `minHeight`, `maxHeight`, `gradient`, `image`, `overlayColor`, `side`, `outline`, `clipBehavior`, `backdropBlur`, `offsetFraction`, and paddings, margins and alignments that depend on the text direction.
+- A `Style` can be constant.
+- Boxes move less if somebody has asked their device for that.
+- `Keyframes` can be saved as JSON, like a `Style`. In debug mode, `toJson` says what it can't save.
+
+**Breaking**
+
+- Sizes are plain numbers. There is no `dimension` any more, so there are no percentages and no screen units. Calculate them where you know the size.
+- `AnimatedStyledContainer` is called `StyledContainer`. What was a `StyledContainer` is one with `StyleMotion.none`.
+- `Keyframes` in the `animations` of a `StyledContainer` replace the `ExplicitAnimatedStyledContainer` with its sequences, global animations and presets.
+- `alignment` is called `selfAlignment`, and `shapeBorder` is called `shape`. The `color`, `gradient` and `image` of a `backgroundDecoration` belong to the style itself.
+- `offset`, `turns` and `scale` replace `SmoothMatrix4`, and a `TextStyle` replaces the `DynamicTextStyle`.
+- `shaderGradient` and `imageFilter` are gone. Put a `ShaderMask` or an `ImageFiltered` around the box.
+- The buttons, switches, sliders and other components are gone. A new package, [animated_styled_ui](https://pub.dev/packages/animated_styled_ui), has more than 100 of them. It needs Flutter 3.47.
+- A border doesn't make the box larger any more.
+- Styles that were saved by version 0.5 still load, but not those with sizes in percent or in screen units. Only a width or a height of 100% does.
+
+Nothing has changed since 1.0.0-beta.6.
+
 ## [1.0.0-beta.6] - 12/27/2026
 
 - `RestingTextStyle.of(context)` is the style that the texts around a widget have once their box has come to rest. While they fade to another color, a widget that uses `DefaultTextStyle.of(context)` is built again in every frame. One that only has to know where the texts are going, for example a button that moves to their color by itself, is built just once with this.
@@ -52,63 +115,7 @@
 
 ## [1.0.0-beta.1] - 12/24/2026
 
-A new start: there is one widget, `StyledContainer`, and it moves smoothly from
-any style to any other one. The README tells you
-[how to move from version 0.5](https://github.com/KevinVan720/animated_styled_widget#moving-from-version-05),
-and `dart fix --apply` does a part of it for you.
-
-```dart
-// Version 0.5
-AnimatedStyledContainer(
-  duration: const Duration(milliseconds: 300),
-  style: Style(
-    width: 200.toPXLength,
-    alignment: Alignment.center,
-    backgroundDecoration: BoxDecoration(color: isOn ? Colors.teal : Colors.grey),
-    shapeBorder: RectangleShapeBorder(
-      borderRadius: DynamicBorderRadius.all(DynamicRadius.circular(8.toPXLength)),
-    ),
-  ),
-  child: const Text('Hello'),
-)
-
-// Version 1
-StyledContainer(
-  style: Style(
-    width: 200,
-    selfAlignment: Alignment.center,
-    color: isOn ? Colors.teal : Colors.grey,
-    shape: RectangleShapeBorder(borderRadius: BorderRadius.circular(8)),
-  ),
-  child: const Text('Hello'),
-)
-```
-
-**New**
-
-- A box can move between sizes that depend on its content. For example, an answer opens smoothly if its `height` goes from 0 to nothing.
-- If the style changes again while the box is still on its way, it goes on from what you see, and takes its speed along. A box that you drag and let go of has the speed of your finger.
-- Styles for `hovered`, `focused`, `pressed`, `dragged`, `selected`, `scrolledUnder`, `error`, `disabled` and `hidden`. The box notices the first three itself, and other widgets can tell it their states with `StyledContainer.controlled`.
-- Springs, which can also bounce. Every style can have its own `motion`.
-- `Keyframes` for everything that isn't a change from one state to another one. A trigger starts them: that somebody can see the box, a state, a tap, another value, or anything with listeners. Then they follow a timeline: the time, once or again and again, the way of the box through a list, a scroll position, an animation of your own, or anything with listeners. A box can play any number of them at the same time.
-- A `StylePainter` draws what a style can't describe, and moves together with everything else.
-- Every shape of Flutter, and every one of your own, morphs into every other one.
-- `minWidth`, `maxWidth`, `minHeight`, `maxHeight`, `gradient`, `image`, `overlayColor`, `side`, `outline`, `clipBehavior`, `backdropBlur`, `offsetFraction`, and paddings, margins and alignments that depend on the text direction.
-- A `Style` can be constant.
-- Boxes move less if somebody has asked their device for that.
-- `Keyframes` can be saved as JSON, like a `Style`. In debug mode, `toJson` says what it can't save.
-
-**Breaking**
-
-- Sizes are plain numbers. There is no `dimension` any more, so there are no percentages and no screen units. Calculate them where you know the size.
-- `AnimatedStyledContainer` is called `StyledContainer`. What was a `StyledContainer` is one with `StyleMotion.none`.
-- `Keyframes` in the `animations` of a `StyledContainer` replace the `ExplicitAnimatedStyledContainer` with its sequences, global animations and presets.
-- `alignment` is called `selfAlignment`, and `shapeBorder` is called `shape`. The `color`, `gradient` and `image` of a `backgroundDecoration` belong to the style itself.
-- `offset`, `turns` and `scale` replace `SmoothMatrix4`, and a `TextStyle` replaces the `DynamicTextStyle`.
-- `shaderGradient` and `imageFilter` are gone. Put a `ShaderMask` or an `ImageFiltered` around the box.
-- The buttons, switches, sliders and other components are gone. They will come back in a package of their own.
-- A border doesn't make the box larger any more.
-- Styles that were saved by version 0.5 still load, but not those with sizes in percent or in screen units. Only a width or a height of 100% does.
+The first version of the new design. For what is new since version 0.5, see 1.0.0.
 
 ## [0.5.1] - 10/28/2026
 
