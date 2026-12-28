@@ -9,7 +9,7 @@ and press, and animations that follow the time, your scrolling, or anything else
 Version 1 is still a beta, so you have to ask for it:
 
 ```sh
-flutter pub add "animated_styled_widget:^1.0.0-beta.5"
+flutter pub add "animated_styled_widget:^1.0.0-beta.6"
 ```
 
 Do you come from version 0.5? See
@@ -354,6 +354,10 @@ a controller. In debug mode, a message tells you what has been left out.
 - While a box moves, its content is drawn again in each frame, unless only its
   `opacity`, `offset`, `scale` or `turns` change. If that takes long, for example for
   a chart, put a `RepaintBoundary` around the content.
+- While texts fade to another color, `DefaultTextStyle.of(context)` changes in each
+  frame, and so whatever uses it is built again. `RestingTextStyle.of(context)` is
+  what they look like in the end. Use it for a widget that moves to that by itself,
+  such as a box with a border in their color.
 - When a box starts to move, it first finds out how large it will be. If a
   `LayoutBuilder` in it shows other widgets for that size, those that were there
   start anew. With a `GlobalKey`, they stay as they are, for example where a list is

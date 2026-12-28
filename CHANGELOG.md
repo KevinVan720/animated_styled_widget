@@ -1,3 +1,9 @@
+## [1.0.0-beta.6] - 12/27/2026
+
+- `RestingTextStyle.of(context)` is the style that the texts around a widget have once their box has come to rest. While they fade to another color, a widget that uses `DefaultTextStyle.of(context)` is built again in every frame. One that only has to know where the texts are going, for example a button that moves to their color by itself, is built just once with this.
+- Boxes in a box whose texts change take less time in every frame.
+- If the clock of the device is set back while a box moves, the box waits and goes on from where it is. Before, a spring could run backwards then and shoot far away.
+
 ## [1.0.0-beta.5] - 12/27/2026
 
 - A `StylePainter` can ask for the border of the box with `box.side`. Before, it only had `box.style.side`, and that lost the border if the shape of the box changed again and again on its way.

@@ -2,6 +2,7 @@ import 'package:animated_styled_widget/src/keyframes.dart';
 import 'package:animated_styled_widget/src/keyframes_director.dart';
 import 'package:animated_styled_widget/src/lookout.dart';
 import 'package:animated_styled_widget/src/render_styled_box.dart';
+import 'package:animated_styled_widget/src/resting_text_style.dart';
 import 'package:animated_styled_widget/src/style.dart';
 import 'package:animated_styled_widget/src/style_animation.dart';
 import 'package:animated_styled_widget/src/style_property.dart';
@@ -339,15 +340,18 @@ class _StyledContainerState extends State<StyledContainer>
           const Style(opacity: 0)
       : null;
 
+  /// Takes over what is around the box.
+  void _lookAround() => _animation
+    ..setSurroundings(
+        DefaultTextStyle.of(context).style, IconTheme.of(context).color)
+    ..level = _level;
+
   /// Moves the box to the style that it should have now.
   void _aim() {
     _hasAimed = true;
     _statesThen = widget.states.isEmpty ? const {} : {...widget.states};
-    _animation
-      ..setSurroundings(
-          DefaultTextStyle.of(context).style, IconTheme.of(context).color)
-      ..level = _level
-      ..isHidden = widget.hidden;
+    _lookAround();
+    _animation.isHidden = widget.hidden;
     final style = _styleFor(hidden: widget.hidden);
     // As long as nobody has seen the box, it doesn't have to move anywhere. But
     // whoever hides it doesn't want to wait for that.
@@ -381,7 +385,12 @@ class _StyledContainerState extends State<StyledContainer>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _update();
+    // While texts around the box fade to another color, this happens in every
+    // frame. But only animations can need anything else from around it.
+    if (!_hasStarted || widget.animations.isNotEmpty) return _update();
+    _isBuilding = true;
+    _lookAround();
+    _isBuilding = false;
   }
 
   @override
@@ -500,6 +509,7 @@ class _StyledContainerState extends State<StyledContainer>
   /// never lost.
   Widget _content(Widget child) {
     final texts = DefaultTextStyle.of(context), icons = IconTheme.of(context);
+    final resting = RestingTextStyle.of(context);
     return Focus.withExternalFocusNode(
       focusNode: _focusNode,
       includeSemantics: false,
@@ -513,7 +523,8 @@ class _StyledContainerState extends State<StyledContainer>
         textHeightBehavior: texts.textHeightBehavior,
         child: IconTheme(
           data: _iconColor == null ? icons : icons.copyWith(color: _iconColor),
-          child: child,
+          child: RestingTextStyle(
+              style: resting.merge(_animation.target.textStyle), child: child),
         ),
       ),
     );

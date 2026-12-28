@@ -650,6 +650,30 @@ void main() {
     }
   });
 
+  testWidgets('It waits if the clock of the device is set back',
+      (tester) async {
+    void frame(Duration time) => tester.binding
+      ..handleBeginFrame(time)
+      ..handleDrawFrame();
+    double width() => tester.style().width!;
+    for (final motion in [const StyleMotion.spring(), linear]) {
+      await tester.pumpWidget(box(Style(width: 100, motion: motion)));
+      await tester.pumpWidget(box(Style(width: 200, motion: motion)));
+      await tester.wait(20);
+      await tester.wait(30);
+      final before = width();
+      expect(before, inExclusiveRange(105, 195));
+      final now = tester.binding.currentSystemFrameTimeStamp;
+      frame(now - const Duration(seconds: 3));
+      expect(width(), before);
+      frame(now - const Duration(milliseconds: 2980));
+      expect(width(), inExclusiveRange(before, 200));
+      await tester.pumpAndSettle();
+      expect(width(), 200);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('It is there at once if it loses its motion on the way',
       (tester) async {
     int ends = 0;

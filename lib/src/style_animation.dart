@@ -94,10 +94,14 @@ class StyleAnimation extends ChangeNotifier {
     _textAround = text;
     _iconColorAround = iconColor;
     _letter = null;
-    if (!_isMoving) return;
-    _begin = _complete(_from, _to);
-    _end = _complete(_to, _from);
-    _way = null;
+    // A box only needs them if its own texts are on their way.
+    final isNeeded = _isMoving && _from.textStyle != _to.textStyle;
+    if (isNeeded) {
+      _begin = _complete(_from, _to);
+      _end = _complete(_to, _from);
+      _way = null;
+    }
+    if (isNeeded || players.isNotEmpty || _change.isRunning) refresh();
   }
 
   MotionLevel _level = MotionLevel.full;
