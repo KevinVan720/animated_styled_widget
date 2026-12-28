@@ -1,3 +1,13 @@
+## [1.0.1] - 12/28/2026
+
+- In an app that is read from right to left, a box could suddenly move its content out of
+  sight. With [animated_styled_ui](https://pub.dev/packages/animated_styled_ui), this
+  happened to the whole page when such an app changed to its dark theme.
+- If a box and the one around it changed at the same time, the inner one could start from a
+  size that it had long ago.
+- A box that changes its color while something in it opens or closes goes along with that at
+  once. It used to wait for a frame each time.
+
 ## [1.0.0] - 12/27/2026
 
 A new start, now stable: there is one widget, `StyledContainer`, and it moves smoothly from

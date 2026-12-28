@@ -1,6 +1,7 @@
 import 'dart:math' show max, min, pi;
 
 import 'package:animated_styled_widget/src/box_clock.dart';
+import 'package:animated_styled_widget/src/box_geometry.dart';
 import 'package:animated_styled_widget/src/complete_text_style.dart';
 import 'package:animated_styled_widget/src/keyframes_player.dart';
 import 'package:animated_styled_widget/src/look.dart';
@@ -365,6 +366,15 @@ class StyleAnimation extends ChangeNotifier {
   /// Whether the style can tell at each moment of this way how large the box is
   /// without keyframes. That needs a number at both ends, or none at both.
   bool get isWayClear => Look.kindOf(_from) == Look.kindOf(_to);
+
+  /// Whether the box stays where it is on this way, and as large as its content.
+  /// That is so if it only gets another color, for example.
+  bool get staysInPlace {
+    const none = TextStyle();
+    return haveSameLayout(_begin, _end) &&
+        (_begin.textStyle ?? none).compareTo(_end.textStyle ?? none).index <
+            RenderComparison.layout.index;
+  }
 
   /// Moves to the [next] style, from wherever the box is.
   ///

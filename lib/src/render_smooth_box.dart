@@ -361,14 +361,14 @@ abstract class RenderSmoothBox extends RenderShiftedBox
   }
 
   /// Moves the traces of this frame to the [last] ones, and forgets what is
-  /// over.
+  /// over. The others get old.
   void _takeOver(List<BoxTrace> last, List<BoxTrace> traces, _Change change) {
     int left = 0;
     for (int i = 0; i < last.length; i++) {
       final trace = last[i];
       if (change == _Change.none &&
           _find(traces, trace.reason, trace.number) == null) {
-        last[left++] = trace;
+        last[left++] = trace..isOld = true;
       }
     }
     last
@@ -432,7 +432,7 @@ abstract class RenderSmoothBox extends RenderShiftedBox
     for (final pass in _lastPasses) {
       final difference =
           pass.number == number ? _differenceOf(_reason, pass.reason) : null;
-      if (difference == null) continue;
+      if (difference == null || pass.isOutdatedFor(constraints)) continue;
       final distance = _distanceOf(constraints, pass.constraints);
       if (best == null ||
           distance < nearest - BoxGeometry.visible ||
@@ -868,7 +868,19 @@ abstract class RenderSmoothBox extends RenderShiftedBox
   }) {
     final StyleAnimation(:look, :goal, :moment, :letter, :fonts) = animation;
     final isSameMotion = last?.motion == animation.motion;
-    final isAnew = asksAnew || !isSameMotion || last?.turns != animation.turns;
+    // Whether the box is at rest, and neither this motion nor anything around it
+    // moves it.
+    final staysThere = last != null &&
+        !isSameMotion &&
+        !asksAnew &&
+        last.isDirect &&
+        !last.isOnTheWay &&
+        last.room == room &&
+        last.turns == animation.turns &&
+        animation.staysInPlace;
+    final isAnew = asksAnew ||
+        !isSameMotion && !staysThere ||
+        last?.turns != animation.turns;
     // Without a motion, the box is there at once.
     final isThere = moment.left == 0 && !isSameMotion;
     // If the box has another room, all that it still had too much of belongs to
@@ -994,6 +1006,22 @@ abstract class RenderSmoothBox extends RenderShiftedBox
     }
 
     BoxGeometry? base;
+    if (staysThere) {
+      // Then it goes along with the boxes in it, as it did before. But if
+      // anything else has changed, it moves there.
+      final now = whereNow(reason), before = last.base;
+      final Offset(:dx, :dy) = _movement.way;
+      bool isAlong(Rect a, Rect b) =>
+          max((a.left - b.left).abs(), (a.right - b.right).abs()) <
+              dx + BoxGeometry.visible &&
+          max((a.top - b.top).abs(), (a.bottom - b.bottom).abs()) <
+              dy + BoxGeometry.visible;
+      if (isAlong(Offset.zero & now.space, Offset.zero & before.space) &&
+          isAlong(now.box, before.box) &&
+          isAlong(now.content, before.content)) {
+        return trace(now);
+      }
+    }
     if (moment.left == 0 && !startsOver) {
       base = whereNow(reason);
       // If the box still catches up with its content, it may have to be
@@ -1468,7 +1496,8 @@ abstract class RenderSmoothBox extends RenderShiftedBox
       own = _find(_lastPasses, _reason, i);
     }
     // Otherwise it starts from what it did for a similar reason, or from what
-    // was shown.
+    // was shown. That is also so if it has been told something else since then.
+    if (own != null && own.isOutdatedFor(constraints)) own = null;
     BoxTrace? last = own;
     if (last == null) {
       last = _findSimilarPass(number);
@@ -1594,6 +1623,9 @@ abstract class RenderSmoothBox extends RenderShiftedBox
     bool isTight = content.constraints.isTight;
     while (box is RenderProxyBox) {
       box = box.child;
+      // A new box in there can still wait for its turn in this frame. It gets
+      // the size that it is told.
+      if (box != null && !box.hasSize) return content.size;
       isTight = isTight || box != null && box.constraints.isTight;
     }
     if (box is! RenderSmoothBox) return content.size;
@@ -1885,6 +1917,11 @@ abstract class RenderSmoothBox extends RenderShiftedBox
       if (!question.isOf(answer)) continue;
       final difference = _differenceOf(reason, answer.reason);
       if (difference == null) continue;
+      final isOutdated = answer.isOutdatedFor(constraints);
+      if (best != null && best.isOutdatedFor(constraints) != isOutdated) {
+        if (isOutdated) continue;
+        best = null;
+      }
       final distance =
           _distanceOf(constraints, answer.constraints, noEnd: double.infinity);
       if (best == null ||

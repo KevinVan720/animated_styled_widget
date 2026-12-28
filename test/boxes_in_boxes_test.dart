@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:animated_styled_widget/animated_styled_widget.dart';
 import 'package:animated_styled_widget/src/box_geometry.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -292,6 +293,133 @@ void main() {
     });
   }
 
+  // A box remembers where it was for each reason that somebody asks it for. That
+  // can be long ago, and the box has got other room since then.
+  for (final isAskedFirst in [false, true]) {
+    testWidgets(
+        'A box starts from where it is, not from where it was long ago'
+        '${isAskedFirst ? ', if its parent asks first' : ''}', (tester) async {
+      const inner = ValueKey('inner'), motion = StyleMotion.spring();
+      Future<void> show(double room, {required double around, double? inside}) {
+        final box = StyledContainer(
+            key: inner,
+            style: Style(padding: EdgeInsets.all(inside ?? 0), motion: motion));
+        return tester.pumpWidget(page(StyledContainer(
+            style: Style(padding: EdgeInsets.all(around), motion: motion),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (isAskedFirst)
+                _AsksFirst(
+                    child: ConstrainedBox(
+                        constraints: BoxConstraints.loose(Size(room, 40)),
+                        child: box))
+              else
+                SizedBox(width: room, height: 40, child: box),
+            ]))));
+      }
+
+      double width() => tester.box(find.byKey(inner)).geometry.box.width;
+
+      // The room gets wider while the box around it is on the way, and also
+      // after that.
+      await show(100, around: 5);
+      for (double room = 100; room <= 280; room += 3) {
+        await show(room, around: 9);
+        await tester.wait(16);
+      }
+      await tester.pumpAndSettle();
+      expect(width(), 280);
+
+      // Then both boxes get another style.
+      await show(280, around: 5, inside: 4);
+      for (int i = 0; i < 40; i++) {
+        expect(width(), 280, reason: '$i');
+        await tester.wait(16);
+      }
+    });
+  }
+
+  // This used to stop everything for a frame each time, for example when a mouse
+  // left a card that was just closing.
+  testWidgets('If its color changes, a box still goes along with others in it',
+      (tester) async {
+    const spring = StyleMotion.spring();
+    const colors = [Color(0xFF101010), Color(0xFF00AA00), Color(0xFFAA0000)];
+
+    /// How high the box around the others is in each frame. It gets the next
+    /// color in the frames of these [changes].
+    Future<List<double>> heights(Set<int> changes,
+        {bool isDeep = false}) async {
+      int color = 0;
+      bool isOpen = true;
+      Widget page() {
+        Style look([double space = 0]) => Style(
+            width: 120,
+            padding: EdgeInsets.all(space),
+            color: colors[color % colors.length],
+            textStyle: TextStyle(color: colors[(color + 1) % colors.length]),
+            motion: spring);
+        const content = StyledContainer(child: Text('Hello'));
+        final closing = Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(width: 80, height: 40),
+          StyledContainer(
+            style: const Style(
+                height: 160, motion: spring, hidden: Style(height: 0)),
+            startsHidden: false,
+            hidden: !isOpen,
+            child: content,
+          ),
+        ]);
+        return Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: StyledContainer(
+              key: const ValueKey('around'),
+              style: look(8),
+              child: isDeep
+                  ? StyledContainer(style: look(), child: closing)
+                  : closing,
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(page());
+      final all = <double>[];
+      for (int frame = 0; frame < 40; frame++) {
+        if (frame == 6) isOpen = false;
+        if (changes.contains(frame)) color++;
+        await tester.pumpWidget(page(),
+            duration: const Duration(milliseconds: 16));
+        all.add(tester
+            .box(find.byKey(const ValueKey('around')))
+            .geometry
+            .space
+            .height);
+      }
+      return all;
+    }
+
+    for (final isDeep in [false, true]) {
+      final calm = await heights(const {}, isDeep: isDeep);
+      expect(calm.first, 216);
+      expect(calm.last, closeTo(56, 1));
+      for (final changes in const [
+        {6},
+        {10},
+        {3, 6, 11},
+        {9, 10, 11, 12, 20},
+      ]) {
+        final all = await heights(changes, isDeep: isDeep);
+        for (final (frame, height) in all.indexed) {
+          expect(height, closeTo(calm[frame], 0.01),
+              reason: 'frame $frame, changes in $changes, isDeep: $isDeep');
+        }
+      }
+    }
+  });
+
   testWidgets('A box that appears without a motion can have others in it',
       (tester) async {
     await tester.pumpWidget(page(const StyledContainer(
@@ -441,4 +569,20 @@ void main() {
       }
     }
   });
+}
+
+/// Asks its child for a size, and then gives it exactly that.
+class _AsksFirst extends SingleChildRenderObjectWidget {
+  const _AsksFirst({super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderAsksFirst();
+}
+
+class _RenderAsksFirst extends RenderProxyBox {
+  @override
+  void performLayout() {
+    size = child!.getDryLayout(constraints);
+    child!.layout(BoxConstraints.tight(size));
+  }
 }
